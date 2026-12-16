@@ -1,11 +1,22 @@
 # MaisBarato IA — Prompt Mestre Orquestrador de Desenvolvimento
 
-**Versão 1.1 | 16/12/2026 | TOORU**  
+**Versão 1.2 | 16/12/2026 | TOORU**  
 **Repositório-alvo:** `kblempresas-source/MaisBaratoIA`  
 **Missão:** A IA pesquisa. Você economiza.
 
 Este documento é uma instrução operacional para o ChatGPT, como agente de engenharia com acesso autorizado ao repositório. Não é prova de implementação nem autorização para gastos, disparos ou publicação em produção. Os parâmetros propostos são defaults editáveis.
 
+
+## Revisão vinculante v1.2 — arquitetura híbrida (16/12/2026)
+
+A decisão mais recente do titular é usar exclusivamente WhatsApp nesta fase, PC Windows dedicado, dois administradores por grupo e operação em horários definidos. A especificação complementar [Arquitetura híbrida e operação](docs/ARQUITETURA-HIBRIDA-E-OPERACAO.md) prevalece sobre divergências de versões anteriores. No arquivo dentro de docs, o caminho relativo é ARQUITETURA-HIBRIDA-E-OPERACAO.md.
+
+- Cloudflare mantém toda a inteligência, dados, fila, landing e controle; Desktop Agent Windows é terminal local desacoplado, autenticado, com inicialização automática, heartbeat, estados de saúde, recuperação e controle remoto restrito.
+- Meta comercial: publicação sem intervenção individual. Envio robótico via interface do WhatsApp é hipótese técnica ainda não autorizada/validada; dois administradores asseguram continuidade administrativa, não imunidade. Adaptador real somente com capacidade e autorização verificadas. Simulador e testes sem mensagens externas por default; modo assistido é fallback opcional, não obrigação do titular. Parar diante de restrições e regularizar, nunca trocar números para contornar sanções.
+- WhatsApp e grupos próprios de adesão voluntária são únicos destinos de distribuição; não desenvolver Telegram, outros canais ou vitrine pública de ofertas com links de afiliados neste ciclo. Landing continua como único endereço de aquisição, catálogo por segmento/oportunidade, CTA direto por comunidade, compartilhamento da URL; divulgação externa manual pelo titular.
+- Dupla administração, horário global/por grupo, limites de orçamento, confirmação de entrega, idempotência, leases, estados incertos sem retry automático, revogação e kill switches obrigatórios. Sem coleta de contatos ou conversas, sem secrets no Git.
+- Blocos A–E preservados: A inclui configuração e status de dispositivo; C inclui Desktop Agent, API de tarefas e simulador; D valida sessão, segurança e entrega real só quando autorizada; E mede receita, custos completos e esforço manual. Não bloquear atividades independentes por integração externa. Não declarar autonomia real sem evidência.
+- Crescimento: piloto pequeno, preservando 18 cadastros; priorizar funil, indicação orgânica e receita aprovada. Radar de desejos, ranking, comparador e calendário sazonal são backlog comercial pós-MVP, não novas dependências do lançamento.
 
 ## Revisão vinculante v1.1 — 16/12/2026
 
