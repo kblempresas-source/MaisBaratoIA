@@ -17,7 +17,9 @@ export async function radar(db,now=new Date()){
  const settings=await first(db,'SELECT * FROM settings WHERE id=1'),groups=await all(db,"SELECT * FROM communities WHERE status='active'");
  const result=[];
  for(const o of rows){
-  const prev=await all(db,"SELECT listing_id,evidence_kind,available,shipping_cents,price_cents,observed_at FROM price_observations WHERE listing_id=? AND evidence_kind=? AND observed_at<? AND observed_at>=? ORDER BY observed_at DESC LIMIT 1000",o.listing_id,o.evidence_kind,o.observed_at,new Date(Date.parse(o.observed_at)-90*86400000).toISOString());
+  const policy=o.evidence_kind==='simulation'?null:await first(db,'SELECT retention_days FROM provider_policies WHERE provider=?',o.provider);
+  const historyDays=o.evidence_kind==='simulation'?90:Math.min(90,policy?.retention_days||0);
+  const prev=await all(db,"SELECT listing_id,evidence_kind,available,shipping_cents,price_cents,observed_at FROM price_observations WHERE listing_id=? AND evidence_kind=? AND observed_at<? AND observed_at>=? ORDER BY observed_at DESC LIMIT 1000",o.listing_id,o.evidence_kind,o.observed_at,new Date(Math.max(Date.parse(o.observed_at)-historyDays*86400000,now.getTime()-historyDays*86400000)).toISOString());
   const analysis=analyze(o,prev,now);result.push({o,analysis,draft:draftText(o,analysis),groups:matchCommunities(o,analysis,groups,settings,now)});
  }
  return result.sort((a,b)=>b.analysis.score-a.analysis.score);

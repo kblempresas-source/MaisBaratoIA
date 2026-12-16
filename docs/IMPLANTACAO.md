@@ -14,3 +14,7 @@ Referências oficiais: https://developers.cloudflare.com/workers/configuration/r
 
 ## Cron operacional
 Depois de confirmar custos e permissões, configurar trigger Cron conforme documentação https://developers.cloudflare.com/workers/configuration/cron-triggers/ (ex.: */15 * * * * UTC). A aplicação verifica fuso, dias, janela e COMMERCIAL_ENABLED; fora da janela só manutenção de retenção. No estado inicial, sem cron. Antes de ativar importação real, planejar execução da manutenção de retenção e auditoria. Não habilitar automaticamente junto ao deploy.
+
+## Gates da versão 0.9.0
+PUBLIC_LAUNCH=true só abre comunidades e SEO quando PUBLIC_ORIGIN (origem HTTPS), CONTROLLER_NAME e PRIVACY_CONTACT são válidos. Completar texto de privacidade conforme tratamentos reais e revisar antes da liberação. OPERATOR_EMAILS e READ_EMAILS são opcionais; permitir mesmos usuários na política Access e usar allowlists de menor privilégio. Administrador mantém configurações sensíveis. O domínio canônico será ajustado ao comprar domínio.
+Backup: exportar com comando D1 documentado, guardar SQL fora do repo em local protegido e executar `npm run verify:backup -- /caminho/seguro/export.sql` para ensaio em memória. Usar apenas export confiável do projeto; conferir integrity_check, foreign_key_check e totais com a origem. Não restaura produção nem mede RPO/RTO real. A revisão editorial não cria envio automático; confirmar transporte permitido separadamente.

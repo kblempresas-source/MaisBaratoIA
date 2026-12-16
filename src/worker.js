@@ -13,7 +13,10 @@ import {generateDraft} from './ai.js';
 import {providerPage} from './provider-view.js';
 import {changeHunt,listHunts,scheduledCycle} from './scheduler.js';
 import {huntPage} from './hunt-view.js';
-const headers={'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",'x-content-type-options':'nosniff','referrer-policy':'no-referrer','permissions-policy':'camera=(), microphone=(), geolocation=()'};
+import {canonicalOrigin,privacyConfig,launchReady} from './launch.js';
+import {reviewData,saveReview,reviewPage} from './review.js';
+import {escapeHtml as e} from './domain.js';
+const headers={'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",'x-content-type-options':'nosniff','referrer-policy':'no-referrer','permissions-policy':'camera=(), microphone=(), geolocation=()'};
 const html=(body,status=200,extra={})=>new Response(body,{status,headers:{...headers,...extra}});
 const error=(message,status=400)=>html(page('MaisBarato IA','<div class="error">'+String(message).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))+'</div><p><a href="/">Voltar à página inicial</a></p>',{noindex:true}),status);
 const redirect=location=>new Response(null,{status:303,headers:{location,'cache-control':'no-store','referrer-policy':'no-referrer'}});
@@ -33,9 +36,9 @@ async function form(req){
 async function adminIdentity(env,ctx){
  // Cloudflare Access context is provided by the runtime, not request headers.
  // No Static Assets binding is used; see Cloudflare Access ctx.access limitations.
- const audience=env.ACCESS_AUD,allowed=(env.ADMIN_EMAILS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
- if(!audience||!allowed.length||!ctx?.access||ctx.access.aud!==audience)return null;
- try {const user=await ctx.access.getIdentity();const email=typeof user?.email==='string'?user.email.toLowerCase():'';return allowed.includes(email)?email:null;}catch{return null;}
+ const audience=env.ACCESS_AUD,lists=[['admin',env.ADMIN_EMAILS],['operator',env.OPERATOR_EMAILS],['read',env.READ_EMAILS]].map(([role,value])=>[role,(value||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean)]);
+ if(!audience||!ctx?.access||ctx.access.aud!==audience)return null;
+ try {const user=await ctx.access.getIdentity();const email=typeof user?.email==='string'?user.email.toLowerCase():'';const role=lists.find(x=>x[1].includes(email))?.[0];return role?{email,role}:null;}catch{return null;}
 }
 const audit=(db,actor,action,entity)=>db.prepare('INSERT INTO audit_log(id,actor,action,entity) SELECT ?,?,?,? WHERE changes()=1').bind(crypto.randomUUID(),actor,action,entity);
 async function mutate(db,table,keyColumn,key,version,values,actor,action){
@@ -54,8 +57,13 @@ async function recordCampaign(db,key){
  return row?.slug??'';
 }
 async function admin(req,env,ctx,url){
- const actor=await adminIdentity(env,ctx);if(!actor)return error('Acesso administrativo restrito.',403);
- const db=env.DB,p=url.pathname;
+ const identity=await adminIdentity(env,ctx);if(!identity)return error('Acesso administrativo restrito.',403);
+ const actor=identity.email,db=env.DB,p=url.pathname;
+ if(req.method!=='GET'&&identity.role!=='admin'){
+  const allowed=identity.role==='operator'&&(p.startsWith('/admin/communities/')||p.startsWith('/admin/campaigns/')||p==='/admin/radar/import'||p==='/admin/editorial'||p.startsWith('/admin/queue/'));
+  if(!allowed)return error('Permissão insuficiente.',403);
+ }
+ if(req.method==='GET'&&p==='/admin/editorial'){const d=await reviewData(db,url.searchParams.get('observation')||'');return d?html(reviewPage(d),200,{'x-robots-tag':'noindex, nofollow'}):error('Observação não encontrada.',404);}
  if(req.method==='GET'&&p==='/admin/hunt')return html(huntPage(await listHunts(db)),200,{'x-robots-tag':'noindex, nofollow'});
  if(req.method==='GET'&&p==='/admin/integrations')return html(providerPage(providerCapabilities(),await compareEquivalent(db),await all(db,'SELECT id,provider,title,variant FROM listings ORDER BY created_at DESC LIMIT 100'),await all(db,'SELECT provider,query,status,imported,skipped,error_code,started_at FROM provider_runs ORDER BY started_at DESC LIMIT 20')),200,{'x-robots-tag':'noindex, nofollow'});
  if(req.method==='GET'&&p==='/admin/devices')return html(devicePage(await listDevices(db),['dev','test'].includes(env.APP_ENV)),200,{'x-robots-tag':'noindex, nofollow'});
@@ -68,6 +76,7 @@ async function admin(req,env,ctx,url){
  }
  if(req.method!=='POST')return error('Página não encontrada.',404);
  let f;try{f=await form(req);}catch{return error('Solicitação inválida.',400);}
+ if(p==='/admin/editorial'){try{return await saveReview(db,f,actor)?redirect('/admin/editorial?observation='+encodeURIComponent(f.get('observation'))):error('Revisão alterada.',409);}catch(e){return error(/inválid|Confirme|Ressalva|Aviso/.test(e.message)?e.message:'Não foi possível salvar revisão.',400);}}
  if(p==='/admin/hunt'){try{return await changeHunt(db,f,actor)?redirect('/admin/hunt'):error('Registro duplicado ou alterado.',409);}catch{return error('Busca inválida.',400);}}
  if(p.startsWith('/admin/integrations/')){try{
   const action=p.slice('/admin/integrations/'.length);let message='Registro salvo.';
@@ -80,6 +89,7 @@ async function admin(req,env,ctx,url){
   return html(page('Integrações — MaisBarato IA','<p class="notice">'+message+'</p><a href="/admin/integrations">Voltar</a>',{admin:true}));
  }catch(e){return error(/inválid|limite|Confirme|desativada|janela|Falha|Limite/.test(e.message)?e.message:'Não foi possível processar.',400);}}
  if(p.startsWith('/admin/devices/')){if(!['dev','test'].includes(env.APP_ENV))return error('Simulação indisponível.',403);try{if(p==='/admin/devices/create'){const pair=await createPairing(db,f.get('name'),actor);return html(devicePage(await listDevices(db),true,pair));}if(p==='/admin/devices/state')return await deviceState(db,f.get('id'),f.get('state'),actor)?redirect('/admin/devices'):error('Dispositivo indisponível.',409);return error('Página não encontrada.',404);}catch{return error('Solicitação inválida.',400);}}
+ if(p==='/admin/commercial/review')return error('Use a revisão editorial.',404);
  if(p.startsWith('/admin/commercial/')){try{const ok=await commercialAction(db,p.slice('/admin/commercial/'.length),f,actor);return ok?redirect('/admin/commercial'):error('Registro duplicado, alterado ou transição inválida.',409);}catch(e){return error(/inválid|limite|Confirme/.test(e.message)?e.message:'Não foi possível registrar.',400);}}
  const versionRaw=f.get('version');let version;
  try{version=integer(versionRaw,0,2147483647,'Versão');}catch{return error('Versão inválida.');}
@@ -136,19 +146,22 @@ export default {
  async fetch(req,env,ctx){
   const url=new URL(req.url),p=url.pathname;
   try{
-   if(p==='/health'&&req.method==='GET'){if(!await first(env.DB,'SELECT id FROM settings WHERE id=1'))return error('Banco indisponível.',503);return new Response(JSON.stringify({ok:true,version:'0.8.0',commercial:false}),{headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});}
-   if(p==='/robots.txt'&&req.method==='GET')return new Response(env.APP_ENV==='production'&&env.PUBLIC_LAUNCH==='true'?'User-agent: *\nDisallow: /admin\nDisallow: /entrar/\n':'User-agent: *\nDisallow: /\n',{headers:{'content-type':'text/plain; charset=utf-8'}});
-   if(p==='/privacidade'&&req.method==='GET')return html(page('Privacidade — MaisBarato IA','<h1>Privacidade e transparência</h1><div class="card"><p>Não exigimos cadastro para escolher uma comunidade. Nesta versão, registramos contagens agregadas de visitas e cliques por dia e código de campanha, sem coletar números de telefone ou conteúdo das conversas.</p><p>Ao entrar em um grupo, você será direcionado ao WhatsApp e estará sujeito às suas regras e políticas. Podemos receber comissões de afiliados; não realizamos o checkout.</p><p>Esta é a política preliminar de desenvolvimento. A identificação do responsável e seu canal de privacidade serão confirmados antes do lançamento público.</p></div>',{noindex:true}));
+   if(p==='/health'&&req.method==='GET'){if(!await first(env.DB,'SELECT id FROM settings WHERE id=1'))return error('Banco indisponível.',503);return new Response(JSON.stringify({ok:true,version:'0.9.0',commercial:false}),{headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});}
+   if(p==='/robots.txt'&&req.method==='GET')return new Response(launchReady(env)?'User-agent: *\nDisallow: /admin\nDisallow: /api/\nDisallow: /entrar/\nSitemap: '+canonicalOrigin(env.PUBLIC_ORIGIN)+'/sitemap.xml\n':'User-agent: *\nDisallow: /\n',{headers:{'content-type':'text/plain; charset=utf-8'}});
+   if(p==='/sitemap.xml'&&req.method==='GET')return launchReady(env)?new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>'+e(canonicalOrigin(env.PUBLIC_ORIGIN))+'/</loc></url></urlset>',{headers:{'content-type':'application/xml; charset=utf-8'}}):error('Não publicado.',404);
+   if(p==='/favicon.svg'&&req.method==='GET')return new Response('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#12683a"/><path d="M14 43V21h7l11 13 11-13h7v22h-8V32l-10 11-10-11v11z" fill="#fff"/></svg>',{headers:{'content-type':'image/svg+xml','cache-control':'public,max-age=86400','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'"}});
+
+   if(p==='/privacidade'&&req.method==='GET'){const priv=privacyConfig(env);return html(page('Privacidade — MaisBarato IA','<h1>Privacidade e transparência</h1><div class="card"><p>Não exigimos cadastro para escolher uma comunidade. Nesta versão, registramos contagens agregadas de visitas e cliques por dia e código de campanha, sem coletar números de telefone ou conteúdo das conversas.</p><p>Ao entrar em um grupo, você será direcionado ao WhatsApp e estará sujeito às suas regras e políticas. Podemos receber comissões de afiliados; não realizamos o checkout.</p>'+(priv?'<p>Responsável: '+e(priv.controller)+'. Contato para solicitações de privacidade: '+e(priv.email)+'.</p>':'<p>Política preliminar: identificação e contato pendentes.</p>')+'<p>As contagens servem para medir aquisição. Solicitações administrativas, registros de segurança e dados de operação são acessíveis somente a usuários autorizados. A página externa e seus serviços seguem políticas próprias.</p></div>',{noindex:true}));}
    if(p.startsWith('/api/devices/'))return await deviceAPI(req,env,p);
    if(p==='/admin'||p.startsWith('/admin/'))return await admin(req,env,ctx,url);
    if(p==='/'&&req.method==='GET'){
     const campaign=await recordCampaign(env.DB,campaignKey(url.searchParams.get('utm_campaign')||url.searchParams.get('ref')));
-    const groups=env.APP_ENV==='production'&&env.PUBLIC_LAUNCH!=='true'?[]:(await all(env.DB,"SELECT slug,name,kind,description,icon,status,invite_url,invite_verified,admins_confirmed FROM communities WHERE status='active' AND invite_verified=1 AND admins_confirmed=1 ORDER BY featured DESC,sort_order,slug")).filter(publicEligible);
+    const groups=env.APP_ENV==='production'&&!launchReady(env)?[]:(await all(env.DB,"SELECT slug,name,kind,description,icon,status,invite_url,invite_verified,admins_confirmed FROM communities WHERE status='active' AND invite_verified=1 AND admins_confirmed=1 ORDER BY featured DESC,sort_order,slug")).filter(publicEligible);
     if(!/bot|crawler|spider|preview/i.test(req.headers.get('user-agent')||'')&&!req.headers.get('purpose')&&!url.searchParams.has('q')&&await recordAllowed(req,env))background(ctx,event(env.DB,'landing_view','',campaign));
-    return html(landing(groups,campaign,(url.searchParams.get('q')||'').slice(0,80),env.APP_ENV!=='production'||env.PUBLIC_LAUNCH!=='true'));
+    return html(landing(groups,campaign,(url.searchParams.get('q')||'').slice(0,80),!launchReady(env),launchReady(env)?canonicalOrigin(env.PUBLIC_ORIGIN):null));
    }
    if(p.startsWith('/entrar/')&&req.method==='POST'){
-    if(env.APP_ENV==='production'&&env.PUBLIC_LAUNCH!=='true')return error('Comunidades ainda não publicadas.',404);
+    if(env.APP_ENV==='production'&&!launchReady(env))return error('Comunidades ainda não publicadas.',404);
     const slug=p.slice(8);if(!validSlug(slug))return error('Comunidade não encontrada.',404);
     let f;try{f=await form(req);}catch{return error('Solicitação inválida.');}
     const g=await first(env.DB,'SELECT * FROM communities WHERE slug=?',slug);

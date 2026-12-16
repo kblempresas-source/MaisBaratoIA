@@ -44,3 +44,6 @@ O titular decidiu não manter ambiente Cloudflare de homologação separado. Est
 
 ## 0.8.0 — scheduler e políticas de retenção
 - CI 0.7.0: job foundation e Windows passaram; runtime aplicou oito migrations e verificou rota pública/negação admin, falhou segunda instância por conflito de porta; correção em 49e03afc56936ea8aeea24fde0f26e1d7492559c. Verificar CI posterior. Scheduler de busca Lomadee com lock, janela e opt-in desativado, manutenção de retenção, campos de política, conciliação manual de reserva IA e tela Garimpo. Sem cron implantado, sem API ativa. Permissões e prazo de retenção reais devem ser comprovados.
+
+## 0.9.0 — revisão editorial, acesso e lançamento
+- Smoke corrigido em 49e03afc56936ea8aeea24fde0f26e1d7492559c: CI run 49829015090 aprovado. Adicionados papéis admin/operator/read, revisão por comunidade e validações de aprovação, regras de retenção para histórico consultado, origem canônica, sitemap, favicon e bloqueio de CTA até privacidade configurada, verificador de backup SQL local. CI final a conferir. Ainda não há ambiente Cloudflare real, credenciais, API validada com conta, transporte real nem vendas; não chamar release de pronta para produção.
