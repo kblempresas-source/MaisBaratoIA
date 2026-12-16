@@ -1,6 +1,17 @@
 # MaisBarato IA — Especificação mestre
 
-Texto integral extraído do documento Word v1.0 (15 páginas), com atualização vinculante v1.1 abaixo. A extração preserva o conteúdo textual; tabelas podem apresentar espaçamento original e não reproduzem a diagramação do Word.
+Texto integral extraído do documento Word v1.0 (15 páginas), com atualizações vinculantes v1.1 e v1.2 abaixo. A extração preserva o conteúdo textual; tabelas podem apresentar espaçamento original e não reproduzem a diagramação do Word.
+
+## Revisão vinculante v1.2 — arquitetura híbrida (16/12/2026)
+
+A decisão mais recente do titular é usar exclusivamente WhatsApp nesta fase, PC Windows dedicado, dois administradores por grupo e operação em horários definidos. A especificação complementar [Arquitetura híbrida e operação](ARQUITETURA-HIBRIDA-E-OPERACAO.md) prevalece sobre divergências de versões anteriores.
+
+- Cloudflare mantém toda a inteligência, dados, fila, landing e controle; Desktop Agent Windows é terminal local desacoplado, autenticado, com inicialização automática, heartbeat, estados de saúde, recuperação e controle remoto restrito.
+- Meta comercial: publicação sem intervenção individual. Envio robótico via interface do WhatsApp é hipótese técnica ainda não autorizada/validada; dois administradores asseguram continuidade administrativa, não imunidade. Adaptador real somente com capacidade e autorização verificadas. Simulador e testes sem mensagens externas por default; modo assistido é fallback opcional, não obrigação do titular. Parar diante de restrições e regularizar, nunca trocar números para contornar sanções.
+- WhatsApp e grupos próprios de adesão voluntária são únicos destinos de distribuição; não desenvolver Telegram, outros canais ou vitrine pública de ofertas com links de afiliados neste ciclo. Landing continua como único endereço de aquisição, catálogo por segmento/oportunidade, CTA direto por comunidade, compartilhamento da URL; divulgação externa manual pelo titular.
+- Dupla administração, horário global/por grupo, limites de orçamento, confirmação de entrega, idempotência, leases, estados incertos sem retry automático, revogação e kill switches obrigatórios. Sem coleta de contatos ou conversas, sem secrets no Git.
+- Blocos A–E preservados: A inclui configuração e status de dispositivo; C inclui Desktop Agent, API de tarefas e simulador; D valida sessão, segurança e entrega real só quando autorizada; E mede receita, custos completos e esforço manual. Não bloquear atividades independentes por integração externa. Não declarar autonomia real sem evidência.
+- Crescimento: piloto pequeno, preservando 18 cadastros; priorizar funil, indicação orgânica e receita aprovada. Radar de desejos, ranking, comparador e calendário sazonal são backlog comercial pós-MVP, não novas dependências do lançamento.
 
 ## Revisão vinculante v1.1 — 16/12/2026
 
