@@ -1,11 +1,20 @@
 # MaisBarato IA — Prompt Mestre Orquestrador de Desenvolvimento
 
-**Versão 1.2.1 | 16/12/2026 | TOORU**  
+**Versão 1.2.2 | 16/12/2026 | TOORU**  
 **Repositório-alvo:** `kblempresas-source/MaisBaratoIA`  
 **Missão:** A IA pesquisa. Você economiza.
 
 Este documento é uma instrução operacional para o ChatGPT, como agente de engenharia com acesso autorizado ao repositório. Não é prova de implementação nem autorização para gastos, disparos ou publicação em produção. Os parâmetros propostos são defaults editáveis.
 
+
+## Decisão complementar v1.2.2 — portfólio de afiliação (16/12/2026)
+
+Provedores selecionados pelo titular: Shopee, Mercado Livre, Amazon, Magalu (Influenciador Magalu/Magazine Você) e Lomadee. Lomadee incluída porque a página oficial https://www.lomadee.com.br/pt-br declara cadastro e uso gratuitos para afiliados; condições de API, tarifas eventualmente aplicáveis e campanhas disponíveis ainda devem ser confirmadas na conta. Nenhum serviço pago sem autorização. Shopee e Mercado Livre têm afiliações informadas pelo titular; demais cadastros pendentes. Não pressupor acesso a APIs, aprovação comercial, taxas de comissão ou autorização de divulgação.
+
+- Bloco B: preparar contrato comum de provedores e priorizar uma fonte autorizada e operacional, preferencialmente Shopee, sem bloquear MVP por todas as cinco integrações. Implementar as demais progressivamente conforme credenciais, capacidades verificadas, custos e retorno. Pré-cadastrar as cinco no painel com status e capacidades independentes; não ativar por default. Nenhum outro provedor entra no escopo atual.
+- Separar loja/anunciante, rede de afiliação, produto/oferta e rota comissionada. Lomadee é rede multimarcas, pode sobrepor lojas com programa direto. Deduplicar oportunidades equivalentes e escolher rota de afiliação elegível, com comissão líquida esperada e atribuição confiável, sem alterar score editorial nem combinar identificadores de programas distintos.
+- Registrar acesso a catálogo, preço, estoque, mídia, link, cupons, relatórios, limites, retenção, atribuição, elegibilidade, custos, revisão de termos e status por provedor/campanha. Usar adaptadores autorizados ou importação oficial quando necessário; ausência de API não autoriza scraping ou automação de acesso não permitida.
+- Preservar janela operacional, arquitetura híbrida e cinco blocos. A seleção comercial não equivale a autorização para publicação em qualquer canal; confirmar elegibilidade antes de ativar envios reais.
 
 ## Decisão complementar v1.2.1 — tecnologia RPA (16/12/2026)
 
