@@ -41,3 +41,6 @@ O titular decidiu não manter ambiente Cloudflare de homologação separado. Est
 
 ## 0.7.0 — preparação de operação e validação de runtime
 - CI 0.6.0 run 49828312452 aprovado. Adicionados proteção DPAPI, instalação/remoção de inicialização no login Windows, testes Windows, smoke do runtime Wrangler local, geração de config de ambiente único e runbook de implantação. PUBLIC_LAUNCH protege a abertura comercial enquanto faltam configurações. Sem credenciais ou deploy. Conferir CI runtime novo; tarefas Windows reais e Access remoto não testados. Permanecem pendentes conectores completos, scheduler, IA mais ampla, revisão editorial e transporte real, segurança e validação final.
+
+## 0.8.0 — scheduler e políticas de retenção
+- CI 0.7.0: job foundation e Windows passaram; runtime aplicou oito migrations e verificou rota pública/negação admin, falhou segunda instância por conflito de porta; correção em 49e03afc56936ea8aeea24fde0f26e1d7492559c. Verificar CI posterior. Scheduler de busca Lomadee com lock, janela e opt-in desativado, manutenção de retenção, campos de política, conciliação manual de reserva IA e tela Garimpo. Sem cron implantado, sem API ativa. Permissões e prazo de retenção reais devem ser comprovados.

@@ -14,7 +14,7 @@ const known=Object.freeze({
 export const providerCapabilities=()=>providerKeys.map(id=>({id,...known[id]}));
 export async function requireHistoryPolicy(db,provider){
  const p=await first(db,"SELECT * FROM provider_policies WHERE provider=?",provider);
- if(!p?.catalog||!p?.history_allowed||!p?.verified_at||!p?.evidence)throw Error('Confirme permissão de catálogo e histórico');
+ if(!p?.catalog||!p?.history_allowed||!p?.retention_days||!p?.verified_at||!p?.evidence)throw Error('Confirme permissão de catálogo e histórico');
  return p;
 }
 const string=v=>typeof v==='string'?v:'';
@@ -69,7 +69,7 @@ export async function searchLomadee(apiKey,query,fetcher=fetch,now=new Date()){
 }
 export async function runLomadee(db,env,query,actor,now=new Date(),fetcher=fetch){
  // No real API call without an explicit activation, documented permission and operating window.
- if(env.APP_ENV!=='production'||env.LOMADEE_ENABLED!=='true'||!env.LOMADEE_API_KEY)throw Error('Integração desativada');
+ if(env.APP_ENV!=='production'||env.LOMADEE_ENABLED!=='true'||env.LOMADEE_NEW_ONLY!=='true'||!env.LOMADEE_API_KEY)throw Error('Integração desativada');
  await requireHistoryPolicy(db,'lomadee');
  if(!inWindow(await first(db,'SELECT * FROM settings WHERE id=1'),now))throw Error('Fora da janela operacional');
  query=textField(query,2,100,'Busca');const id=crypto.randomUUID(),at=now.toISOString();
@@ -101,7 +101,7 @@ export async function verifyEquivalence(db,listingId,key,evidence,actor,now=new 
 export async function compareEquivalent(db,now=new Date()){
  const rows=await all(db,`SELECT e.equivalence_key,l.id,l.title,l.provider,l.variant,l.condition,o.price_cents+o.shipping_cents total,o.observed_at,o.evidence_kind
  FROM equivalence_keys e JOIN listings l ON l.id=e.listing_id JOIN price_observations o ON o.listing_id=l.id
- WHERE o.available=1 AND o.shipping_cents IS NOT NULL AND o.observed_at>=? AND o.observed_at<=? AND (o.expires_at IS NULL OR o.expires_at>?)
+ WHERE (o.evidence_kind='simulation' OR EXISTS(SELECT 1 FROM provider_policies pp WHERE pp.provider=l.provider AND pp.catalog=1 AND pp.history_allowed=1 AND pp.retention_days>0 AND datetime(o.observed_at)>datetime('now','-'||pp.retention_days||' days'))) AND o.available=1 AND o.shipping_cents IS NOT NULL AND o.observed_at>=? AND o.observed_at<=? AND (o.expires_at IS NULL OR o.expires_at>?)
  AND o.id=(SELECT p.id FROM price_observations p WHERE p.listing_id=l.id AND p.evidence_kind=o.evidence_kind ORDER BY p.observed_at DESC LIMIT 1)
  ORDER BY e.equivalence_key,total LIMIT 200`,new Date(now.getTime()-6*3600000).toISOString(),now.toISOString(),now.toISOString());
  const groups=new Map();for(const r of rows){const key=JSON.stringify([r.equivalence_key,r.condition,r.evidence_kind]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(r);}

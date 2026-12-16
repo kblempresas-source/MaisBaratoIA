@@ -11,3 +11,6 @@ Somente depois de todos os gates aplicáveis passarem e o titular fornecer acess
 7. Domínio comprado posteriormente: adicionar Custom Domain ao mesmo Worker, manter o D1, configurar Access no novo hostname/caminho, atualizar origem canônica, links de campanhas e configuração do agente, testar HTTPS e redirecionamento/desativação segura do workers.dev. Não trocar banco nem duplicar ambiente.
 
 Referências oficiais: https://developers.cloudflare.com/workers/configuration/routing/workers-dev/ ; https://developers.cloudflare.com/workers/configuration/cloudflare-access/ ; https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/ ; https://developers.cloudflare.com/d1/wrangler-commands/ . Nenhum custo ou disponibilidade de plano assumido.
+
+## Cron operacional
+Depois de confirmar custos e permissões, configurar trigger Cron conforme documentação https://developers.cloudflare.com/workers/configuration/cron-triggers/ (ex.: */15 * * * * UTC). A aplicação verifica fuso, dias, janela e COMMERCIAL_ENABLED; fora da janela só manutenção de retenção. No estado inicial, sem cron. Antes de ativar importação real, planejar execução da manutenção de retenção e auditoria. Não habilitar automaticamente junto ao deploy.

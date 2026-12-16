@@ -13,7 +13,7 @@ export async function storeObservation(db,form,{actor,simulation=false,now=new D
  return observationId;
 }
 export async function radar(db,now=new Date()){
- const rows=await all(db,"SELECT l.*,o.*,l.id listing_id FROM listings l JOIN price_observations o ON o.listing_id=l.id WHERE o.id=(SELECT p.id FROM price_observations p WHERE p.listing_id=l.id AND p.evidence_kind=o.evidence_kind ORDER BY p.observed_at DESC LIMIT 1) ORDER BY o.observed_at DESC LIMIT 50");
+ const rows=await all(db,"SELECT l.*,o.*,l.id listing_id FROM listings l JOIN price_observations o ON o.listing_id=l.id WHERE (o.evidence_kind='simulation' OR EXISTS(SELECT 1 FROM provider_policies pp WHERE pp.provider=l.provider AND pp.catalog=1 AND pp.history_allowed=1 AND pp.retention_days>0 AND datetime(o.observed_at)>datetime('now','-'||pp.retention_days||' days'))) AND o.id=(SELECT p.id FROM price_observations p WHERE p.listing_id=l.id AND p.evidence_kind=o.evidence_kind ORDER BY p.observed_at DESC LIMIT 1) ORDER BY o.observed_at DESC LIMIT 50");
  const settings=await first(db,'SELECT * FROM settings WHERE id=1'),groups=await all(db,"SELECT * FROM communities WHERE status='active'");
  const result=[];
  for(const o of rows){

@@ -11,6 +11,8 @@ import {devicePage} from './device-view.js';
 import {providerCapabilities,requireHistoryPolicy,importBatch,runLomadee,saveAffiliateLink,verifyEquivalence,compareEquivalent} from './providers.js';
 import {generateDraft} from './ai.js';
 import {providerPage} from './provider-view.js';
+import {changeHunt,listHunts,scheduledCycle} from './scheduler.js';
+import {huntPage} from './hunt-view.js';
 const headers={'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",'x-content-type-options':'nosniff','referrer-policy':'no-referrer','permissions-policy':'camera=(), microphone=(), geolocation=()'};
 const html=(body,status=200,extra={})=>new Response(body,{status,headers:{...headers,...extra}});
 const error=(message,status=400)=>html(page('MaisBarato IA','<div class="error">'+String(message).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))+'</div><p><a href="/">Voltar à página inicial</a></p>',{noindex:true}),status);
@@ -54,6 +56,7 @@ async function recordCampaign(db,key){
 async function admin(req,env,ctx,url){
  const actor=await adminIdentity(env,ctx);if(!actor)return error('Acesso administrativo restrito.',403);
  const db=env.DB,p=url.pathname;
+ if(req.method==='GET'&&p==='/admin/hunt')return html(huntPage(await listHunts(db)),200,{'x-robots-tag':'noindex, nofollow'});
  if(req.method==='GET'&&p==='/admin/integrations')return html(providerPage(providerCapabilities(),await compareEquivalent(db),await all(db,'SELECT id,provider,title,variant FROM listings ORDER BY created_at DESC LIMIT 100'),await all(db,'SELECT provider,query,status,imported,skipped,error_code,started_at FROM provider_runs ORDER BY started_at DESC LIMIT 20')),200,{'x-robots-tag':'noindex, nofollow'});
  if(req.method==='GET'&&p==='/admin/devices')return html(devicePage(await listDevices(db),['dev','test'].includes(env.APP_ENV)),200,{'x-robots-tag':'noindex, nofollow'});
  if(req.method==='GET'&&p==='/admin/commercial')return html(commercialPage(await commercialData(db)),200,{'x-robots-tag':'noindex, nofollow'});
@@ -65,6 +68,7 @@ async function admin(req,env,ctx,url){
  }
  if(req.method!=='POST')return error('Página não encontrada.',404);
  let f;try{f=await form(req);}catch{return error('Solicitação inválida.',400);}
+ if(p==='/admin/hunt'){try{return await changeHunt(db,f,actor)?redirect('/admin/hunt'):error('Registro duplicado ou alterado.',409);}catch{return error('Busca inválida.',400);}}
  if(p.startsWith('/admin/integrations/')){try{
   const action=p.slice('/admin/integrations/'.length);let message='Registro salvo.';
   if(action==='import'){if(f.get('attested')!=='on')throw Error('Confirme a origem autorizada');const result=await importBatch(db,f.get('provider'),JSON.parse(f.get('items')||'[]'),{actor,simulation:env.APP_ENV!=='production'});message='Importados: '+result.imported+' · Duplicados: '+result.duplicates;}
@@ -128,10 +132,11 @@ async function admin(req,env,ctx,url){
  return redirect('/admin?saved=1');
 }
 export default {
+ async scheduled(controller,env,ctx){ctx.waitUntil(scheduledCycle(env,new Date(controller.scheduledTime)));},
  async fetch(req,env,ctx){
   const url=new URL(req.url),p=url.pathname;
   try{
-   if(p==='/health'&&req.method==='GET'){if(!await first(env.DB,'SELECT id FROM settings WHERE id=1'))return error('Banco indisponível.',503);return new Response(JSON.stringify({ok:true,version:'0.7.0',commercial:false}),{headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});}
+   if(p==='/health'&&req.method==='GET'){if(!await first(env.DB,'SELECT id FROM settings WHERE id=1'))return error('Banco indisponível.',503);return new Response(JSON.stringify({ok:true,version:'0.8.0',commercial:false}),{headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});}
    if(p==='/robots.txt'&&req.method==='GET')return new Response(env.APP_ENV==='production'&&env.PUBLIC_LAUNCH==='true'?'User-agent: *\nDisallow: /admin\nDisallow: /entrar/\n':'User-agent: *\nDisallow: /\n',{headers:{'content-type':'text/plain; charset=utf-8'}});
    if(p==='/privacidade'&&req.method==='GET')return html(page('Privacidade — MaisBarato IA','<h1>Privacidade e transparência</h1><div class="card"><p>Não exigimos cadastro para escolher uma comunidade. Nesta versão, registramos contagens agregadas de visitas e cliques por dia e código de campanha, sem coletar números de telefone ou conteúdo das conversas.</p><p>Ao entrar em um grupo, você será direcionado ao WhatsApp e estará sujeito às suas regras e políticas. Podemos receber comissões de afiliados; não realizamos o checkout.</p><p>Esta é a política preliminar de desenvolvimento. A identificação do responsável e seu canal de privacidade serão confirmados antes do lançamento público.</p></div>',{noindex:true}));
    if(p.startsWith('/api/devices/'))return await deviceAPI(req,env,p);

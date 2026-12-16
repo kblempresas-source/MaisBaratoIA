@@ -31,8 +31,12 @@ export async function commercialAction(db,action,f,actor){
   if(flags.some(Boolean)&&(!evidence||!verified))throw Error('Confirme data e evidência das permissões');
   if(verified)date(verified);
   if(evidence.length>500)throw Error('Evidência fora do limite');
+  const retention=flags[4]?integer(g('retention_days'),1,365,'Retenção'):0;
   const hosts=(g('affiliate_hosts')||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);if(hosts.length>20||hosts.some(x=>!(/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(x)&&x.length<=100)))throw Error('Domínios inválidos');
-  stmt=db.prepare('UPDATE provider_policies SET catalog=?,links=?,reports=?,channel_allowed=?,history_allowed=?,ai_allowed=?,affiliate_hosts=?,verified_at=?,evidence=?,version=version+1 WHERE provider=? AND version=?').bind(...flags,[...new Set(hosts)].join(','),verified,evidence,entity,v);
+  stmt=db.prepare('UPDATE provider_policies SET catalog=?,links=?,reports=?,channel_allowed=?,history_allowed=?,ai_allowed=?,affiliate_hosts=?,retention_days=?,verified_at=?,evidence=?,version=version+1 WHERE provider=? AND version=?').bind(...flags,[...new Set(hosts)].join(','),retention,verified,evidence,entity,v);
+ }else if(action==='ai-settle'){
+  entity=text(g('id'),36,'Reserva');const cost=integer(g('actual_cents'),0,100000000,'Custo');text(g('source_ref'),300,'Comprovante');if(g('attested')!=='on')throw Error('Confirme o custo real');
+  stmt=db.prepare("UPDATE ai_reservations SET actual_cents=?,state='settled' WHERE id=? AND state IN('reserved','uncertain')").bind(cost,entity);
  }else if(action==='review'){
   const oid=text(g('observation'),80,'Observação'),group=text(g('community'),64,'Comunidade'),state=allowed(g('state'),['draft','approved','rejected']),content=text(g('content'),2500,'Texto');
   // Approval is editorial only; does not authorize publication or create affiliate links.
@@ -44,12 +48,12 @@ export async function commercialAction(db,action,f,actor){
  return r[0].meta.changes===1;
 }
 export async function commercialData(db){
- const [finance,costs,demands,calendar,policies,reviews]=await Promise.all([
+ const [finance,costs,demands,calendar,policies,reviews,reservations]=await Promise.all([
  all(db,`SELECT provider,reference,MAX(CASE WHEN state='approved' THEN amount_cents ELSE 0 END) approved,MAX(CASE WHEN state='reversed' THEN amount_cents ELSE 0 END) reversed,MAX(CASE WHEN state='received' THEN amount_cents ELSE 0 END) received,MAX(CASE WHEN state='pending' THEN amount_cents ELSE 0 END) pending FROM commission_events GROUP BY provider,reference`),
  all(db,'SELECT category,SUM(amount_cents) amount FROM expenses GROUP BY category'),
- all(db,'SELECT * FROM demand_requests ORDER BY updated_at DESC LIMIT 100'),all(db,'SELECT * FROM commercial_calendar ORDER BY date LIMIT 100'),all(db,'SELECT * FROM provider_policies ORDER BY provider'),all(db,'SELECT r.*,l.title FROM editorial_reviews r JOIN price_observations o ON o.id=r.observation_id JOIN listings l ON l.id=o.listing_id ORDER BY r.updated_at DESC LIMIT 50')]);
+ all(db,'SELECT * FROM demand_requests ORDER BY updated_at DESC LIMIT 100'),all(db,'SELECT * FROM commercial_calendar ORDER BY date LIMIT 100'),all(db,'SELECT * FROM provider_policies ORDER BY provider'),all(db,'SELECT r.*,l.title FROM editorial_reviews r JOIN price_observations o ON o.id=r.observation_id JOIN listings l ON l.id=o.listing_id ORDER BY r.updated_at DESC LIMIT 50'),all(db,'SELECT * FROM ai_reservations ORDER BY created_at DESC LIMIT 100')]);
  const sums=finance.reduce((s,x)=>({approved:s.approved+x.approved-x.reversed,received:s.received+x.received,pending:s.pending+(x.approved||x.reversed?0:x.pending),reversed:s.reversed+x.reversed}),{approved:0,received:0,pending:0,reversed:0});
- const expense=costs.reduce((n,x)=>n+x.amount,0);return {sums,expense,net:sums.approved-expense,finance,costs,demands,calendar,policies,reviews};
+ const expense=costs.reduce((n,x)=>n+x.amount,0);return {sums,expense,net:sums.approved-expense,finance,costs,demands,calendar,policies,reviews,reservations};
 }
 export async function reserveAI(db,id,maxCents,now=new Date()){
  if(!Number.isSafeInteger(maxCents)||maxCents<1)throw Error('Reserva inválida');
