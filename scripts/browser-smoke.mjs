@@ -1,0 +1,46 @@
+import {chromium} from 'playwright';
+import assert from 'node:assert/strict';
+export async function browserSmoke(origin,authenticated){
+ const browser=await chromium.launch({headless:true});
+ try{
+  for(const width of [360,768,1440]){
+   const context=await browser.newContext({viewport:{width,height:900}});
+   // Only the local Worker is contacted. Intercept synthetic WhatsApp invitation.
+   await context.route('**/*',route=>{
+    const url=new URL(route.request().url());
+    if(url.origin===origin)return route.continue();
+    if(url.hostname==='chat.whatsapp.com'&&url.protocol==='https:')return route.fulfill({status:200,contentType:'text/html',body:'<h1>Convite sintético interceptado</h1>'});
+    return route.abort();
+   });
+   const page=await context.newPage();
+   const check=async(path)=>{
+    const response=await page.goto(origin+path);
+    assert.equal(response.status(),200,path);
+    assert.ok(await page.locator('main').isVisible(),path);
+    const size=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,width:innerWidth}));
+    assert.ok(size.scroll<=size.width+1,path+' overflow '+JSON.stringify(size));
+   };
+   await check('/');
+   if(authenticated){
+    for(const path of ['/admin','/admin/radar','/admin/commercial','/admin/setup','/admin/devices','/admin/integrations','/admin/pipeline','/admin/lomadee','/admin/queue'])await check(path);
+    if(width===360){
+     await page.goto(origin+'/admin');
+     const form=page.locator('form[action="/admin/communities/tecnologia"]');
+     await form.locator('xpath=ancestor::details[1]').evaluate(el=>el.open=true);
+     await form.locator('[name=status]').selectOption('active');
+     await form.locator('[name=invite_url]').fill('https://chat.whatsapp.com/fixture-only-1234');
+     await form.locator('[name=invite_verified]').check();
+     await form.locator('[name=admins_confirmed]').check();
+     await form.getByRole('button').click();
+     await page.waitForURL(origin+'/admin?saved=1');
+     await check('/');
+     await page.locator('form[action="/entrar/tecnologia"] button').click();
+     await page.waitForURL('https://chat.whatsapp.com/fixture-only-1234');
+     assert.equal(await page.locator('h1').innerText(),'Convite sintético interceptado');
+    }
+   }
+   await context.close();
+  }
+  console.log('Browser Chromium: 360/768/1440 px, rotas e convite sintético sem tráfego externo OK.');
+ }finally{await browser.close();}
+}

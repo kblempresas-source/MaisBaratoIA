@@ -2,7 +2,7 @@
 **A IA pesquisa. Você economiza.** Uma solução TOORU de inteligência de compras monetizada por afiliados.
 
 ## Estado atual
-Versão de código 0.15.0 · commit d120175c358e91fec9cfe92b3a9863af56ba3d80 · [CI 49835361828](https://github.com/kblempresas-source/MaisBaratoIA/actions/runs/49835361828). CI integral aprovado (foundation, runtime local e Windows). A versão 0.14.0 teve CI integral aprovado (49834220506).
+Versão de código 0.17.0 em desenvolvimento; CI da 0.16.0 [integralmente aprovado](https://github.com/kblempresas-source/MaisBaratoIA/actions/runs/49836348091). Consulte o checkpoint vigente em docs/ESTADO-ATUAL.md.
 Branch de desenvolvimento `feat/bloco-a-fundacao`, [PR #1](https://github.com/kblempresas-source/MaisBaratoIA/pull/1) ainda em desenvolvimento. Main não recebeu essas entregas. Nenhum deploy remoto ou envio WhatsApp real.
 
 ## Desenvolvimento local

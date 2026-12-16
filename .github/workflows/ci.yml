@@ -29,7 +29,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.66.0
+      - run: npx playwright install --with-deps chromium --only-shell
       - run: npm run test:runtime
+        env:
+          MB_BROWSER_SMOKE: '1'
   windows-agent:
     runs-on: windows-latest
     timeout-minutes: 8

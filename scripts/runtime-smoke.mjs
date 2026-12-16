@@ -24,6 +24,7 @@ async function server(config,authenticated){
   assert.equal((await fetch(origin+'/admin')).status,authenticated?200:403);
   if(authenticated){assert.equal((await fetch(origin+'/admin/commercial')).status,200);assert.equal((await fetch(origin+'/admin/devices')).status,200);assert.equal((await fetch(origin+'/admin/integrations')).status,200);}
   assert.equal((await fetch(origin+'/api/devices/claim',{method:'POST',headers:{'content-type':'application/json'},body:'{}'})).status,401);
+  if(process.env.MB_BROWSER_SMOKE==='1'){const {browserSmoke}=await import('./browser-smoke.mjs');await browserSmoke(origin,authenticated);}
  }finally{if(c){try{if(process.platform==='win32')c.kill('SIGTERM');else process.kill(-c.pid,'SIGTERM');}catch{}await new Promise(r=>{if(c.exitCode!==null)r();else{c.once('exit',r);setTimeout(r,3000).unref();}});}rmSync(cfg,{force:true});}
 }
 try{

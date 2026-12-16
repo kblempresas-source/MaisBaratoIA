@@ -1,6 +1,9 @@
 # Estado atual — 16/12/2026
 
-## Checkpoint vigente — 16/12/2026
+## Checkpoint vigente — 0.17.0
+Código 0.17.0 na branch de desenvolvimento, CI desta revisão a conferir. Versão 0.16.0 integralmente aprovada: https://github.com/kblempresas-source/MaisBaratoIA/actions/runs/49836348091 . Navegação administrativa compartilhada, layout responsivo e acessibilidade, CSP específica para redirecionamento de convites na landing, CSRF com Fetch Metadata, autenticação Bearer estrita, bloqueio de identificadores reservados e remoção de homolog do transporte. Smoke Chromium local com três larguras e convite sintético interceptado adicionado ao CI (dependência somente de teste). Próximo: verificar browser CI, auditoria adicional e testes de recuperação/migração. Nenhuma implantação ou envio real.
+
+## Checkpoint anterior consolidado — 16/12/2026
 Versão de código 0.15.0 · commit d120175c358e91fec9cfe92b3a9863af56ba3d80 · [CI 49835361828](https://github.com/kblempresas-source/MaisBaratoIA/actions/runs/49835361828). CI integral aprovado (foundation, runtime local e Windows). A versão 0.14.0 teve CI integral aprovado (49834220506).
 Branch `feat/bloco-a-fundacao` · PR #1 draft; main não recebeu essas entregas. Documentação consolidada 1.2.4 (README, AGENTS, prompt, especificação, arquitetura, operação, implantação, provedores, decisões, pendências e agente). Histórico abaixo preservado; versões e propostas antigas não prevalecem. Consulte DECISOES.md e PENDENCIAS-FINAIS.md antes de retomar.
 **Próximo desenvolvimento:** pipeline comercial integrado em simulação, priorização e personalização editorial sem alegações livres, conciliação de conflitos e busca/relatórios sob permissões, hardening, UX e testes de atualização/backup. Não começar de novo. Não há agendamento de desenvolvimento, deploy remoto, homologação separada ou gastos; nenhuma credencial real solicitada neste ciclo. Transporte real não implementado. O agente está na versão própria 0.14.0.

@@ -25,7 +25,7 @@ import {lomadeePage} from './lomadee-view.js';
 import {saveStatusRule,reconcileLomadee} from './reconcile.js';
 import {pipelineData,pipelineCycle} from './pipeline.js';
 import {pipelinePage} from './pipeline-view.js';
-const headers={'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",'x-content-type-options':'nosniff','referrer-policy':'no-referrer','permissions-policy':'camera=(), microphone=(), geolocation=()'};
+const headers={'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",'x-content-type-options':'nosniff','referrer-policy':'same-origin','permissions-policy':'camera=(), microphone=(), geolocation=()'};
 const html=(body,status=200,extra={})=>new Response(body,{status,headers:{...headers,...extra}});
 const error=(message,status=400)=>html(page('MaisBarato IA','<div class="error">'+String(message).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))+'</div><p><a href="/">Voltar à página inicial</a></p>',{noindex:true}),status);
 const redirect=location=>new Response(null,{status:303,headers:{location,'cache-control':'no-store','referrer-policy':'no-referrer'}});
@@ -33,7 +33,7 @@ const all=async(db,sql,...args)=>(await db.prepare(sql).bind(...args).all()).res
 const first=(db,sql,...args)=>db.prepare(sql).bind(...args).first();
 function background(ctx,p){if(ctx?.waitUntil)ctx.waitUntil(p.catch(()=>{}));}
 async function event(db,type,slug,campaign){return db.prepare('INSERT INTO analytics_daily(day,event,community_slug,campaign,count) VALUES(?,?,?,?,1) ON CONFLICT(day,event,community_slug,campaign) DO UPDATE SET count=count+1').bind(localParts(new Date()).date,type,slug,campaign).run();}
-function sameOrigin(req){return req.headers.get('origin')===new URL(req.url).origin;}
+function sameOrigin(req){const site=req.headers.get('sec-fetch-site');return (!site||site==='same-origin')&&req.headers.get('origin')===new URL(req.url).origin;}
 async function form(req){
  if(!sameOrigin(req))throw new Error('Origem inválida');
  if(!/^application\/x-www-form-urlencoded(?:;|$)/i.test(req.headers.get('content-type')||''))throw new Error('Formato inválido');
@@ -81,7 +81,7 @@ async function admin(req,env,ctx,url){
  if(req.method==='GET'&&p==='/admin/integrations')return html(providerPage(providerCapabilities(),await compareEquivalent(db),await all(db,'SELECT id,provider,title,variant FROM listings ORDER BY created_at DESC LIMIT 100'),await all(db,'SELECT provider,query,status,imported,skipped,error_code,started_at FROM provider_runs ORDER BY started_at DESC LIMIT 20')),200,{'x-robots-tag':'noindex, nofollow'});
  if(req.method==='GET'&&p==='/admin/devices')return html(devicePage(await listDevices(db),['dev','test'].includes(env.APP_ENV)),200,{'x-robots-tag':'noindex, nofollow'});
  if(req.method==='GET'&&p==='/admin/commercial')return html(commercialPage(await commercialData(db)),200,{'x-robots-tag':'noindex, nofollow'});
- if(req.method==='GET'&&p==='/admin/queue')return html(queuePage(await listSimulation(db),['dev','homolog','test'].includes(env.APP_ENV),url.searchParams.has('saved')?'Ciclo simulado processado. Consulte os estados.':''),200,{'x-robots-tag':'noindex, nofollow'});
+ if(req.method==='GET'&&p==='/admin/queue')return html(queuePage(await listSimulation(db),['dev','test'].includes(env.APP_ENV),url.searchParams.has('saved')?'Ciclo simulado processado. Consulte os estados.':''),200,{'x-robots-tag':'noindex, nofollow'});
  if(req.method==='GET'&&p==='/admin/radar')return html(radarPage(await radar(db),env.APP_ENV!=='production'),200,{'x-robots-tag':'noindex, nofollow'});
  if(req.method==='GET'&&p==='/admin'){
   const [groups,providers,s,metrics,audits,campaigns]=await Promise.all([all(db,'SELECT * FROM communities ORDER BY sort_order,slug'),all(db,'SELECT * FROM providers ORDER BY slug'),first(db,'SELECT * FROM settings WHERE id=1'),all(db,"SELECT event,SUM(count) n FROM analytics_daily WHERE day>=date('now','-29 days') GROUP BY event"),all(db,'SELECT action,entity,created_at FROM audit_log ORDER BY created_at DESC LIMIT 20'),all(db,"SELECT c.*,COALESCE(SUM(CASE WHEN a.event='landing_view' THEN a.count ELSE 0 END),0) views,COALESCE(SUM(CASE WHEN a.event='community_click' THEN a.count ELSE 0 END),0) clicks FROM campaigns c LEFT JOIN analytics_daily a ON a.campaign=c.slug AND a.day>=date('now','-29 days') GROUP BY c.slug ORDER BY c.created_at DESC")]);
@@ -112,7 +112,7 @@ async function admin(req,env,ctx,url){
  try{version=integer(versionRaw,0,2147483647,'Versão');}catch{return error('Versão inválida.');}
  try{
   if(p.startsWith('/admin/queue/')){
-   if(!['dev','homolog','test'].includes(env.APP_ENV))return error('Simulação indisponível.',403);
+   if(!['dev','test'].includes(env.APP_ENV))return error('Simulação indisponível.',403);
    if(p==='/admin/queue/enqueue'){
     const id=f.get('observation'),slug=f.get('community');
     if(!/^[a-f0-9]{64}$/.test(id||'')||!validSlug(slug))return error('Tarefa inválida.');
@@ -134,7 +134,7 @@ async function admin(req,env,ctx,url){
   }else if(p.startsWith('/admin/communities/')){
    const slug=p.slice('/admin/communities/'.length);
    if(slug==='new'){
-    const values=communityInput(f,null);const keys=Object.keys(values);
+    const values=communityInput(f,null);if(values.slug==='new')return error('Identificador reservado.',400);const keys=Object.keys(values);
     const r=await db.batch([db.prepare('INSERT OR IGNORE INTO communities('+keys.join(',')+') VALUES('+keys.map(()=>'?').join(',')+')').bind(...Object.values(values)),audit(db,actor,'community.create',values.slug)]);
     if(r[0].meta.changes!==1)return error('Identificador já existe.',409);
    }else{
@@ -143,7 +143,7 @@ async function admin(req,env,ctx,url){
     const v=communityInput(f,prev);delete v.slug;if(!await mutate(db,'communities','slug',slug,version,v,actor,'community.update'))return error('Registro mudou. Reabra o painel.',409);
    }
   }else if(p==='/admin/campaigns/new'){
-   const v=campaignInput(f),keys=Object.keys(v);
+   const v=campaignInput(f),keys=Object.keys(v);if(v.slug==='new')return error('Identificador reservado.',400);
    const r=await db.batch([db.prepare('INSERT OR IGNORE INTO campaigns('+keys.join(',')+') VALUES('+keys.map(()=>'?').join(',')+')').bind(...Object.values(v)),audit(db,actor,'campaign.create',v.slug)]);
    if(r[0].meta.changes!==1)return error('Campanha já existe.',409);
   }else if(p.startsWith('/admin/campaigns/')){
@@ -164,7 +164,7 @@ export default {
  async fetch(req,env,ctx){
   const url=new URL(req.url),p=url.pathname;
   try{
-   if(p==='/health'&&req.method==='GET'){if(!await first(env.DB,'SELECT id FROM settings WHERE id=1'))return error('Banco indisponível.',503);return new Response(JSON.stringify({ok:true,version:'0.16.0',commercial:false}),{headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});}
+   if(p==='/health'&&req.method==='GET'){if(!await first(env.DB,'SELECT id FROM settings WHERE id=1'))return error('Banco indisponível.',503);return new Response(JSON.stringify({ok:true,version:'0.17.0',commercial:false}),{headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});}
    if(p==='/robots.txt'&&req.method==='GET')return new Response(launchReady(env)?'User-agent: *\nDisallow: /admin\nDisallow: /api/\nDisallow: /entrar/\nSitemap: '+canonicalOrigin(env.PUBLIC_ORIGIN)+'/sitemap.xml\n':'User-agent: *\nDisallow: /\n',{headers:{'content-type':'text/plain; charset=utf-8'}});
    if(p==='/sitemap.xml'&&req.method==='GET')return launchReady(env)?new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>'+e(canonicalOrigin(env.PUBLIC_ORIGIN))+'/</loc></url></urlset>',{headers:{'content-type':'application/xml; charset=utf-8'}}):error('Não publicado.',404);
    if(p==='/favicon.svg'&&req.method==='GET')return new Response('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#12683a"/><path d="M14 43V21h7l11 13 11-13h7v22h-8V32l-10 11-10-11v11z" fill="#fff"/></svg>',{headers:{'content-type':'image/svg+xml','cache-control':'public,max-age=86400','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'"}});
@@ -176,7 +176,7 @@ export default {
     const campaign=await recordCampaign(env.DB,campaignKey(url.searchParams.get('utm_campaign')||url.searchParams.get('ref')));
     const groups=env.APP_ENV==='production'&&!launchReady(env)?[]:(await all(env.DB,"SELECT slug,name,kind,description,icon,status,invite_url,invite_verified,admins_confirmed FROM communities WHERE status='active' AND invite_verified=1 AND admins_confirmed=1 ORDER BY featured DESC,sort_order,slug")).filter(publicEligible);
     if(!/bot|crawler|spider|preview/i.test(req.headers.get('user-agent')||'')&&!req.headers.get('purpose')&&!url.searchParams.has('q')&&await recordAllowed(req,env))background(ctx,event(env.DB,'landing_view','',campaign));
-    return html(landing(groups,campaign,(url.searchParams.get('q')||'').slice(0,80),!launchReady(env),launchReady(env)?canonicalOrigin(env.PUBLIC_ORIGIN):null));
+    return html(landing(groups,campaign,(url.searchParams.get('q')||'').slice(0,80),!launchReady(env),launchReady(env)?canonicalOrigin(env.PUBLIC_ORIGIN):null),200,{'content-security-policy':headers['content-security-policy'].replace("form-action 'self'","form-action 'self' https://chat.whatsapp.com")});
    }
    if(p.startsWith('/entrar/')&&req.method==='POST'){
     if(env.APP_ENV==='production'&&!launchReady(env))return error('Comunidades ainda não publicadas.',404);

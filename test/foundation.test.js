@@ -228,3 +228,23 @@ test('pipeline: bloqueia produção, janela fechada e não altera revisão rejei
  f.sqlite.exec("UPDATE editorial_reviews SET state='rejected',content='rejeitado manualmente'");await pipelineCycle(f.env,'admin',f.now);
  assert.equal(f.sqlite.prepare('SELECT content FROM editorial_reviews').get().content,'rejeitado manualmente');assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM publication_jobs').get().n,0);
 });
+
+test('CSP de convite restrita à landing, admin protegido e navegação sem referrer externo',async()=>{
+ const f=fixture(),publicResponse=await f.call('/'),adminResponse=await f.call('/admin',{},f.admin);
+ assert.match(publicResponse.headers.get('content-security-policy'),/form-action 'self' https:\/\/chat\.whatsapp\.com/);
+ assert.doesNotMatch(adminResponse.headers.get('content-security-policy'),/chat\.whatsapp\.com/);
+ assert.equal(publicResponse.headers.get('referrer-policy'),'same-origin');
+ assert.match(await adminResponse.text(),/aria-label="Navegação administrativa"/);
+ assert.equal((await f.call('/admin/settings',{method:'POST',headers:{origin:'https://example.test','sec-fetch-site':'cross-site','content-type':'application/x-www-form-urlencoded'},body:'version=1'},f.admin)).status,400);
+});
+test('identificadores reservados não criam registros inacessíveis',async()=>{
+ const f=fixture();
+ assert.equal((await f.post('/admin/campaigns/new',{version:'0',slug:'new',name:'Reservado',source:'organic',medium:'social'})).status,400);
+ assert.equal((await f.post('/admin/communities/new',{version:'0',slug:'new',name:'Reservado',kind:'segment',description:'Grupo reservado',status:'draft',sort_order:'1',min_score:'75',daily_limit:'3',interval_minutes:'60',cooldown_hours:'72'})).status,400);
+});
+test('API rejeita credencial sem esquema Bearer e homolog obsoleto',async()=>{
+ const f=fixture(),p=await createPairing(f.env.DB,'PC teste','admin'),d=await pairDevice(f.env.DB,p.code);
+ const req=new Request('https://example.test/api/devices/heartbeat',{method:'POST',headers:{'content-type':'application/json',authorization:d.token},body:'{}'});
+ assert.equal((await deviceAPI(req,f.env,'/api/devices/heartbeat')).status,401);
+ assert.equal(await claimSimulation(f.env.DB,'homolog'),null);
+});

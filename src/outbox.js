@@ -4,7 +4,7 @@ const all=async(db,s,...p)=>(await db.prepare(s).bind(...p).all()).results;
 const first=(db,s,...p)=>db.prepare(s).bind(...p).first();
 const run=(db,s,...p)=>db.prepare(s).bind(...p).run();
 const event=(db,id,action,now,detail='')=>db.prepare('INSERT INTO publication_events(id,job_id,action,created_at,detail) SELECT ?,?,?,?,? WHERE changes()=1').bind(crypto.randomUUID(),id,action,now,detail);
-const safeEnv=env=>['dev','homolog','test'].includes(env);
+const safeEnv=env=>['dev','test'].includes(env);
 const iso=d=>d.toISOString();
 export async function enqueueSimulation(db,observationId,slug,env,now=new Date()){
  if(!safeEnv(env))throw Error('Simulação desabilitada neste ambiente.');

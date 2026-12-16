@@ -35,11 +35,12 @@ async function body(req){
 export async function deviceAPI(req,env,path,now=new Date()){
  if(!allowed(env))return json({error:'simulation_disabled'},403);
  if(req.method!=='POST')return json({error:'method'},405);
+ if(!['/api/devices/pair','/api/devices/heartbeat','/api/devices/claim','/api/devices/finish'].includes(path))return json({error:'not_found'},404);
  const db=env.DB;let b;try{b=await body(req);}catch{return json({error:'invalid_body'},400);}
  if(path==='/api/devices/pair'){
   const p=await pairDevice(db,b.code,now);return p?json(p):json({error:'invalid_pairing'},401);
  }
- const token=(req.headers.get('authorization')||'').replace(/^Bearer /,'');
+ const token=/^Bearer ([a-f0-9]{64})$/.exec(req.headers.get('authorization')||'')?.[1];
  if(!isSecret(token))return json({error:'unauthorized'},401);
  const d=await first(db,"SELECT id,state FROM devices WHERE token_hash=? AND state IN('active','paused')",await hash(token));
  if(!d)return json({error:'unauthorized'},401);

@@ -22,3 +22,6 @@ Um Worker/D1 remoto, workers.dev primeiro, domínio próprio posterior. Ver IMPL
 
 ## Ciclo comercial 0.16.0
 /admin/pipeline (admin) reúne candidatos sintéticos elegíveis, rascunhos e estado de fila. Executar ciclo cria até dez rascunhos novos ou enfileira revisões aprovadas. Tom controlado (direto/técnico) e perfil do grupo mudam título, não fatos, ressalvas ou avisos. Revisão manual ainda obrigatória; rejeições preservadas. Apenas dev/test, nenhuma mensagem real; não instalar cron remoto para esse simulador.
+
+## UX e segurança 0.17.0
+Navegação compartilhada em todas as páginas admin. Chromium no CI usa Playwright 1.66.0 somente em teste, 360/768/1440 px e convite sintético interceptado. CSP permite o host exato chat.whatsapp.com apenas na landing para compatibilidade com redirects de formulário; admin mantém form-action self. Referrer same-origin evita referrer externo e preserva Origin nos formulários. POST exige Origin exato e Fetch Metadata same-origin quando presente. API exige Bearer exato. Nenhuma alteração no bloqueio de transporte real. Teste de browser não substitui validação real de convites ou auditoria completa.
