@@ -1,5 +1,7 @@
 import {campaignKey,campaignInput,validSlug,publicEligible,inviteUrl,communityInput,settingsInput,integer,textField,localParts} from './domain.js';
 import {page,landing,adminPage} from './views.js';
+import {storeObservation,radar} from './catalog.js';
+import {radarPage} from './radar-view.js';
 const headers={'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",'x-content-type-options':'nosniff','referrer-policy':'no-referrer','permissions-policy':'camera=(), microphone=(), geolocation=()'};
 const html=(body,status=200,extra={})=>new Response(body,{status,headers:{...headers,...extra}});
 const error=(message,status=400)=>html(page('MaisBarato IA','<div class="error">'+String(message).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))+'</div><p><a href="/">Voltar à página inicial</a></p>',{noindex:true}),status);
@@ -43,6 +45,7 @@ async function recordCampaign(db,key){
 async function admin(req,env,ctx,url){
  const actor=await adminIdentity(env,ctx);if(!actor)return error('Acesso administrativo restrito.',403);
  const db=env.DB,p=url.pathname;
+ if(req.method==='GET'&&p==='/admin/radar')return html(radarPage(await radar(db),env.APP_ENV!=='production'),200,{'x-robots-tag':'noindex, nofollow'});
  if(req.method==='GET'&&p==='/admin'){
   const [groups,providers,s,metrics,audits,campaigns]=await Promise.all([all(db,'SELECT * FROM communities ORDER BY sort_order,slug'),all(db,'SELECT * FROM providers ORDER BY slug'),first(db,'SELECT * FROM settings WHERE id=1'),all(db,"SELECT event,SUM(count) n FROM analytics_daily WHERE day>=date('now','-29 days') GROUP BY event"),all(db,'SELECT action,entity,created_at FROM audit_log ORDER BY created_at DESC LIMIT 20'),all(db,"SELECT c.*,COALESCE(SUM(CASE WHEN a.event='landing_view' THEN a.count ELSE 0 END),0) views,COALESCE(SUM(CASE WHEN a.event='community_click' THEN a.count ELSE 0 END),0) clicks FROM campaigns c LEFT JOIN analytics_daily a ON a.campaign=c.slug AND a.day>=date('now','-29 days') GROUP BY c.slug ORDER BY c.created_at DESC")]);
   return html(adminPage(groups,providers,s,{views:metrics.find(x=>x.event==='landing_view')?.n??0,clicks:metrics.find(x=>x.event==='community_click')?.n??0},audits,url.searchParams.has('saved')?'Alteração salva.':'',campaigns,url.origin),200,{'x-robots-tag':'noindex, nofollow'});
@@ -52,7 +55,11 @@ async function admin(req,env,ctx,url){
  const versionRaw=f.get('version');let version;
  try{version=integer(versionRaw,0,2147483647,'Versão');}catch{return error('Versão inválida.');}
  try{
-  if(p==='/admin/settings'){
+  if(p==='/admin/radar/import'){
+   if(f.get('attested')!=='on')return error('Confirme a origem autorizada.');
+   try{await storeObservation(db,f,{actor,simulation:env.APP_ENV!=='production'});}catch(e){if(/UNIQUE constraint failed/i.test(String(e)))return error('Observação já registrada.',409);if(e instanceof Error&&/inválid|limite/.test(e.message))return error(e.message);return error('Não foi possível registrar observação.',503);}
+   return redirect('/admin/radar');
+  }else if(p==='/admin/settings'){
    const v=settingsInput(f);if(!await mutate(db,'settings','id',1,version,v,actor,'settings.update'))return error('Configuração mudou. Reabra o painel.',409);
   }else if(p.startsWith('/admin/communities/')){
    const slug=p.slice('/admin/communities/'.length);
@@ -86,7 +93,7 @@ export default {
  async fetch(req,env,ctx){
   const url=new URL(req.url),p=url.pathname;
   try{
-   if(p==='/health'&&req.method==='GET'){await first(env.DB,'SELECT id FROM settings WHERE id=1');return new Response(JSON.stringify({ok:true,version:'0.1.1',commercial:false}),{headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});}
+   if(p==='/health'&&req.method==='GET'){await first(env.DB,'SELECT id FROM settings WHERE id=1');return new Response(JSON.stringify({ok:true,version:'0.2.0',commercial:false}),{headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});}
    if(p==='/robots.txt'&&req.method==='GET')return new Response(env.APP_ENV==='production'?'User-agent: *\nDisallow: /admin\nDisallow: /entrar/\n':'User-agent: *\nDisallow: /\n',{headers:{'content-type':'text/plain; charset=utf-8'}});
    if(p==='/privacidade'&&req.method==='GET')return html(page('Privacidade — MaisBarato IA','<h1>Privacidade e transparência</h1><div class="card"><p>Não exigimos cadastro para escolher uma comunidade. Nesta versão, registramos contagens agregadas de visitas e cliques por dia e código de campanha, sem coletar números de telefone ou conteúdo das conversas.</p><p>Ao entrar em um grupo, você será direcionado ao WhatsApp e estará sujeito às suas regras e políticas. Podemos receber comissões de afiliados; não realizamos o checkout.</p><p>Esta é a política preliminar de desenvolvimento. A identificação do responsável e seu canal de privacidade serão confirmados antes do lançamento público.</p></div>',{noindex:true}));
    if(p==='/admin'||p.startsWith('/admin/'))return await admin(req,env,ctx,url);

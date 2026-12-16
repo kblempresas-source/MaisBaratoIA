@@ -6,7 +6,7 @@ import {inviteUrl,inWindow,publicEligible,campaignKey} from '../src/domain.js';
 import worker from '../src/worker.js';
 function fixture(){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');
- for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
+ for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
  const prepare=sql=>({bind(...args){return {first:async()=>sqlite.prepare(sql).get(...args)??null,all:async()=>({results:sqlite.prepare(sql).all(...args)}),run:async()=>({meta:{changes:sqlite.prepare(sql).run(...args).changes}})};}});
  const DB={prepare,async batch(stmts){sqlite.exec('BEGIN');try{const out=[];for(const s of stmts)out.push(await s.run());sqlite.exec('COMMIT');return out;}catch(e){sqlite.exec('ROLLBACK');throw e;}}};
  const env={DB,APP_ENV:'dev',ACCESS_AUD:'test-aud',ADMIN_EMAILS:'admin@example.test'};
@@ -27,3 +27,13 @@ test('ativação exige convite e dupla administração',async()=>{const f=fixtur
 test('campanha real cadastrada, desconhecida não cria cardinalidade e pausa bloqueia atribuição',async()=>{const f=fixture();const input={version:'0',slug:'natal',name:'Campanha Natal',source:'organico',medium:'social',creative:'c1'};assert.equal((await f.post('/admin/campaigns/new',input)).status,303);assert.equal((await f.post('/admin/campaigns/new',input)).status,409);await f.call('/?utm_campaign=natal');await f.call('/?utm_campaign=unknown');await Promise.all(f.pending);assert.equal(f.sqlite.prepare("SELECT count FROM analytics_daily WHERE campaign='natal'").get().count,1);assert.equal(f.sqlite.prepare("SELECT count FROM analytics_daily WHERE campaign='unknown'").get(),undefined);assert.equal((await f.post('/admin/campaigns/natal',{version:'1',status:'paused'})).status,303);await f.call('/?utm_campaign=natal');await Promise.all(f.pending);assert.equal(f.sqlite.prepare("SELECT count FROM analytics_daily WHERE campaign='natal'").get().count,1);});
 test('analytics em produção sem rate limiter não grava e não impede navegação',async()=>{const f=fixture();f.env.APP_ENV='production';assert.equal((await f.call('/')).status,200);await Promise.all(f.pending);assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM analytics_daily').get().n,0);});
 test('regras por grupo e contagem manual persistem',async()=>{const f=fixture();const form={version:'1',name:'Tecnologia',kind:'segment',description:'Ofertas úteis de tecnologia',status:'draft',sort_order:'1',min_score:'75',daily_limit:'3',interval_minutes:'60',cooldown_hours:'72',category_include:'Celulares, acessórios',category_exclude:'Usados',provider:'shopee',group_day:'2',member_count:'50',member_count_at:'2026-12-16'};assert.equal((await f.post('/admin/communities/tecnologia',form)).status,303);const c=f.sqlite.prepare("SELECT * FROM communities WHERE slug='tecnologia'").get();assert.equal(c.days_mask,4);assert.equal(c.provider_filter,'shopee');assert.equal(c.member_count,50);assert.equal(c.category_exclude,'Usados');});
+
+test('radar protegido, observações imutáveis, importação simulada e HTML seguro',async()=>{
+ const f=fixture(),t=new Date().toISOString();
+ const data={version:'0',provider:'shopee',external_id:'test-1',variant:'128GB',title:'<script>Teste</script>',category:'Eletrônicos',merchant:'Loja teste',condition:'new',source_ref:'fixture:test-1',observed_at:t,price_cents:'10000',shipping_cents:'0',available:'on',evidence_kind:'simulation',attested:'on'};
+ assert.equal((await f.call('/admin/radar')).status,403);
+ assert.equal((await f.post('/admin/radar/import',data)).status,303);
+ assert.equal((await f.post('/admin/radar/import',data)).status,409);
+ const r=await f.call('/admin/radar',{},f.admin);assert.equal(r.status,200);const body=await r.text();assert.match(body,/SIMULADO/);assert.doesNotMatch(body,/<script>/);assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM price_observations').get().n,1);
+ assert.equal((await f.post('/admin/radar/import',{...data,variant:'256GB',evidence_kind:'manual_authorized'})).status,400);
+});
