@@ -6,13 +6,14 @@ import assert from 'node:assert/strict';
 const temp=mkdtempSync(join(tmpdir(),'maisbarato-smoke-'));
 const cfg=resolve('.wrangler-smoke.json');
 const base=JSON.parse(readFileSync('wrangler.jsonc','utf8').replace(/^\s*\/\/.*$/gm,''));
-const port=8796;
+
 const npx=process.platform==='win32'?'npx.cmd':'npx';
 const cmd=['--yes','wrangler@4.173.1'];
 const env={...process.env,WRANGLER_SEND_METRICS:'false'};
-function child(args){return spawn(npx,[...cmd,...args],{env,stdio:['ignore','inherit','inherit']});}
+function child(args){return spawn(npx,[...cmd,...args],{env,stdio:['ignore','inherit','inherit'],detached:process.platform!=='win32'});}
 async function done(c){return new Promise((ok,bad)=>{c.once('error',bad);c.once('exit',code=>code===0?ok():bad(Error('Wrangler exit '+code)));});}
 async function server(config,authenticated){
+ const port=authenticated?8797:8796;
  writeFileSync(cfg,JSON.stringify(config),{flag:'wx'});let c;
  try{
   c=child(['dev','--local','--config',cfg,'--persist-to',temp,'--ip','127.0.0.1','--port',String(port)]);
@@ -23,7 +24,7 @@ async function server(config,authenticated){
   assert.equal((await fetch(origin+'/admin')).status,authenticated?200:403);
   if(authenticated){assert.equal((await fetch(origin+'/admin/commercial')).status,200);assert.equal((await fetch(origin+'/admin/devices')).status,200);assert.equal((await fetch(origin+'/admin/integrations')).status,200);}
   assert.equal((await fetch(origin+'/api/devices/claim',{method:'POST',headers:{'content-type':'application/json'},body:'{}'})).status,401);
- }finally{if(c){c.kill('SIGTERM');await new Promise(r=>{if(c.exitCode!==null)r();else{c.once('exit',r);setTimeout(r,3000).unref();}});}rmSync(cfg,{force:true});}
+ }finally{if(c){try{if(process.platform==='win32')c.kill('SIGTERM');else process.kill(-c.pid,'SIGTERM');}catch{}await new Promise(r=>{if(c.exitCode!==null)r();else{c.once('exit',r);setTimeout(r,3000).unref();}});}rmSync(cfg,{force:true});}
 }
 try{
  writeFileSync(cfg,JSON.stringify(base),{flag:'wx'});
