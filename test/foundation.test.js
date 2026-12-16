@@ -129,3 +129,15 @@ test('revogação editorial cancela fila e impede confirmação após lease',asy
  b.sqlite.exec("UPDATE editorial_reviews SET state='rejected',version=version+1");assert.equal(await finishSimulation(b.env.DB,job,'dev',b.now),false);
  assert.equal((await queueApprovedSimulation(b.env.DB,'production',b.now)).queued,0);
 });
+
+import {importCommissionReport} from '../src/reports.js';
+test('relatório padronizado: idempotência, conflito e permissão',async()=>{
+ const f=fixture(),db=f.env.DB,rows=[{reference:'r1',date:'2026-12-16',state:'approved',amount_cents:100,order_cents:1000},{reference:'r1',date:'2026-12-16',state:'received',amount_cents:100,order_cents:1000}];
+ await assert.rejects(importCommissionReport(db,'shopee',rows,'fixture-report','admin','production'));
+ assert.deepEqual(await importCommissionReport(db,'shopee',rows,'fixture-report','admin','dev'),{imported:2,duplicates:0,conflicts:0});
+ assert.deepEqual(await importCommissionReport(db,'shopee',rows,'fixture-report','admin','dev'),{imported:0,duplicates:2,conflicts:0});
+ assert.deepEqual(await importCommissionReport(db,'shopee',[{...rows[0],amount_cents:200}],'fixture-report','admin','dev'),{imported:0,duplicates:0,conflicts:1});
+ await assert.rejects(importCommissionReport(db,'shopee',[{...rows[0],reference:'new'},{}],'fixture-report','admin','dev'));
+ assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM commission_events').get().n,2);
+});
+test('configuração inicial protegida, sem expor secrets',async()=>{const f=fixture();f.env.LOMADEE_API_KEY='synthetic-secret-value';assert.equal((await f.call('/admin/setup')).status,403);const r=await f.call('/admin/setup',{},f.admin);assert.equal(r.status,200);const body=await r.text();assert.match(body,/Configuração inicial/);assert.match(body,/Não implementado/);assert.doesNotMatch(body,/synthetic-secret-value/);});

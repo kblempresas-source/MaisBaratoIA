@@ -55,3 +55,6 @@ O titular decidiu não manter ambiente Cloudflare de homologação separado. Est
 
 ## 0.10.0 — revisão vinculada à fila
 - Fila simulada exige revisão aprovada, usa conteúdo revisado e versão fixa; revogação/edição invalida claim e confirmação. Migration cancela fila legada sem revisão, leases legados ficam incertos. Ação em lote enfileira até 10 revisões, sem efeitos reais. Teste integrado revisão→fila→API de dispositivo→confirmação simulada; CI a conferir. Sem agendamento de desenvolvimento ou provisionamento.
+
+## 0.11.0 — configuração inicial e importação de comissões
+- Tela /admin/setup com status dos vínculos e gates, sem exibição de secrets; importação de relatório padronizado com validação, deduplicação e conflitos preservados; permissão de relatórios obrigatória em produção. CI a conferir. Importação por API e transporte real permanecem pendentes.
