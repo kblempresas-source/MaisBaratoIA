@@ -58,3 +58,6 @@ O titular decidiu não manter ambiente Cloudflare de homologação separado. Est
 
 ## 0.11.0 — configuração inicial e importação de comissões
 - Tela /admin/setup com status dos vínculos e gates, sem exibição de secrets; importação de relatório padronizado com validação, deduplicação e conflitos preservados; permissão de relatórios obrigatória em produção. CI a conferir. Importação por API e transporte real permanecem pendentes.
+
+## 0.12.0 — priorização comercial
+- CI 0.11.0 run 49831611772 concluído com sucesso. Termos de comissão por observação, base, taxa, teto, evidência, prazo, revisão e controle de versão; estimativa bruta por venda sem inferir conversão ou rentabilidade líquida. Ranking preserva elegibilidade, score e confiança antes de critérios comerciais. Demandas compatíveis e painel protegido. Termos reais exigem permissões. Migration 0011, CI a conferir.

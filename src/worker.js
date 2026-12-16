@@ -18,6 +18,8 @@ import {reviewData,saveReview,reviewPage} from './review.js';
 import {escapeHtml as e} from './domain.js';
 import {setupData,setupPage} from './setup.js';
 import {importCommissionReport} from './reports.js';
+import {commercialRanking,saveCommissionTerms} from './priority.js';
+import {priorityPage} from './priority-view.js';
 const headers={'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",'x-content-type-options':'nosniff','referrer-policy':'no-referrer','permissions-policy':'camera=(), microphone=(), geolocation=()'};
 const html=(body,status=200,extra={})=>new Response(body,{status,headers:{...headers,...extra}});
 const error=(message,status=400)=>html(page('MaisBarato IA','<div class="error">'+String(message).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))+'</div><p><a href="/">Voltar à página inicial</a></p>',{noindex:true}),status);
@@ -65,6 +67,7 @@ async function admin(req,env,ctx,url){
   const allowed=identity.role==='operator'&&(p.startsWith('/admin/communities/')||p.startsWith('/admin/campaigns/')||p==='/admin/radar/import'||p==='/admin/editorial'||p.startsWith('/admin/queue/'));
   if(!allowed)return error('Permissão insuficiente.',403);
  }
+ if(req.method==='GET'&&p==='/admin/priority')return html(priorityPage(await commercialRanking(db)),200,{'x-robots-tag':'noindex, nofollow'});
  if(req.method==='GET'&&p==='/admin/setup')return html(setupPage(await setupData(env)),200,{'x-robots-tag':'noindex, nofollow'});
  if(req.method==='GET'&&p==='/admin/editorial'){const d=await reviewData(db,url.searchParams.get('observation')||'');return d?html(reviewPage(d),200,{'x-robots-tag':'noindex, nofollow'}):error('Observação não encontrada.',404);}
  if(req.method==='GET'&&p==='/admin/hunt')return html(huntPage(await listHunts(db)),200,{'x-robots-tag':'noindex, nofollow'});
@@ -79,6 +82,7 @@ async function admin(req,env,ctx,url){
  }
  if(req.method!=='POST')return error('Página não encontrada.',404);
  let f;try{f=await form(req);}catch{return error('Solicitação inválida.',400);}
+ if(p==='/admin/priority'){try{return await saveCommissionTerms(db,f,actor)?redirect('/admin/priority'):error('Registro alterado.',409);}catch(e){return error(/inválid|Confirme|limite/.test(e.message)?e.message:'Não foi possível registrar condições.',400);}}
  if(p==='/admin/editorial'){try{return await saveReview(db,f,actor)?redirect('/admin/editorial?observation='+encodeURIComponent(f.get('observation'))):error('Revisão alterada.',409);}catch(e){return error(/inválid|Confirme|Ressalva|Aviso/.test(e.message)?e.message:'Não foi possível salvar revisão.',400);}}
  if(p==='/admin/hunt'){try{return await changeHunt(db,f,actor)?redirect('/admin/hunt'):error('Registro duplicado ou alterado.',409);}catch{return error('Busca inválida.',400);}}
  if(p.startsWith('/admin/integrations/')){try{
@@ -151,7 +155,7 @@ export default {
  async fetch(req,env,ctx){
   const url=new URL(req.url),p=url.pathname;
   try{
-   if(p==='/health'&&req.method==='GET'){if(!await first(env.DB,'SELECT id FROM settings WHERE id=1'))return error('Banco indisponível.',503);return new Response(JSON.stringify({ok:true,version:'0.11.0',commercial:false}),{headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});}
+   if(p==='/health'&&req.method==='GET'){if(!await first(env.DB,'SELECT id FROM settings WHERE id=1'))return error('Banco indisponível.',503);return new Response(JSON.stringify({ok:true,version:'0.12.0',commercial:false}),{headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});}
    if(p==='/robots.txt'&&req.method==='GET')return new Response(launchReady(env)?'User-agent: *\nDisallow: /admin\nDisallow: /api/\nDisallow: /entrar/\nSitemap: '+canonicalOrigin(env.PUBLIC_ORIGIN)+'/sitemap.xml\n':'User-agent: *\nDisallow: /\n',{headers:{'content-type':'text/plain; charset=utf-8'}});
    if(p==='/sitemap.xml'&&req.method==='GET')return launchReady(env)?new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>'+e(canonicalOrigin(env.PUBLIC_ORIGIN))+'/</loc></url></urlset>',{headers:{'content-type':'application/xml; charset=utf-8'}}):error('Não publicado.',404);
    if(p==='/favicon.svg'&&req.method==='GET')return new Response('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#12683a"/><path d="M14 43V21h7l11 13 11-13h7v22h-8V32l-10 11-10-11v11z" fill="#fff"/></svg>',{headers:{'content-type':'image/svg+xml','cache-control':'public,max-age=86400','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'"}});

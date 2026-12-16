@@ -6,7 +6,7 @@ import {inviteUrl,inWindow,publicEligible,campaignKey} from '../src/domain.js';
 import worker from '../src/worker.js';
 function fixture(){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');
- for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql','0010_review_queue.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
+ for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql','0010_review_queue.sql','0011_commercial_priority.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
  const prepare=sql=>({bind(...args){return {first:async()=>sqlite.prepare(sql).get(...args)??null,all:async()=>({results:sqlite.prepare(sql).all(...args)}),run:async()=>({meta:{changes:sqlite.prepare(sql).run(...args).changes}})};}});
  const DB={prepare,async batch(stmts){sqlite.exec('BEGIN');try{const out=[];for(const s of stmts)out.push(await s.run());sqlite.exec('COMMIT');return out;}catch(e){sqlite.exec('ROLLBACK');throw e;}}};
  const env={DB,APP_ENV:'dev',ACCESS_AUD:'test-aud',ADMIN_EMAILS:'admin@example.test'};
@@ -141,3 +141,15 @@ test('relatório padronizado: idempotência, conflito e permissão',async()=>{
  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM commission_events').get().n,2);
 });
 test('configuração inicial protegida, sem expor secrets',async()=>{const f=fixture();f.env.LOMADEE_API_KEY='synthetic-secret-value';assert.equal((await f.call('/admin/setup')).status,403);const r=await f.call('/admin/setup',{},f.admin);assert.equal(r.status,200);const body=await r.text();assert.match(body,/Configuração inicial/);assert.match(body,/Não implementado/);assert.doesNotMatch(body,/synthetic-secret-value/);});
+
+import {commercialRanking,saveCommissionTerms,grossCommission} from '../src/priority.js';
+test('priorização preserva qualidade, demanda e comissão com evidência',async()=>{
+ const f=queueFixture(),db=f.env.DB,form={observation:'o3',version:'0',base_cents:'7000',rate_bps:'600',cap_cents:'300',expires_at:'2026-12-16T16:00:00Z',evidence:'Campanha sintética verificada',attested:'on'};
+ let rows=await commercialRanking(db,f.now);assert.equal(rows[0].commercial.gross_cents,null);const score=rows[0].analysis.score;
+ await assert.rejects(saveCommissionTerms(db,new URLSearchParams({...form,attested:''}),'admin',f.now));
+ assert.equal(await saveCommissionTerms(db,new URLSearchParams(form),'admin',f.now),true);
+ f.sqlite.exec("INSERT INTO demand_requests(id,title,category,max_cents) VALUES('wish','Teste','Casa',8000)");
+ rows=await commercialRanking(db,f.now);assert.equal(rows[0].analysis.score,score);assert.equal(rows[0].commercial.gross_cents,300);assert.equal(rows[0].commercial.demand_matches,1);assert.equal(rows[0].commercial.ready,true);
+ assert.equal((await commercialRanking(db,new Date('2026-12-16T16:01:00Z')))[0].commercial.gross_cents,null);assert.equal(grossCommission({base_cents:999,rate_bps:500,cap_cents:null}),49);
+ assert.equal((await f.call('/admin/priority')).status,403);assert.equal((await f.call('/admin/priority',{},f.admin)).status,200);
+});
