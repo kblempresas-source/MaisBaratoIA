@@ -6,7 +6,7 @@ import {inviteUrl,inWindow,publicEligible,campaignKey} from '../src/domain.js';
 import worker from '../src/worker.js';
 function fixture(){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');
- for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
+ for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
  const prepare=sql=>({bind(...args){return {first:async()=>sqlite.prepare(sql).get(...args)??null,all:async()=>({results:sqlite.prepare(sql).all(...args)}),run:async()=>({meta:{changes:sqlite.prepare(sql).run(...args).changes}})};}});
  const DB={prepare,async batch(stmts){sqlite.exec('BEGIN');try{const out=[];for(const s of stmts)out.push(await s.run());sqlite.exec('COMMIT');return out;}catch(e){sqlite.exec('ROLLBACK');throw e;}}};
  const env={DB,APP_ENV:'dev',ACCESS_AUD:'test-aud',ADMIN_EMAILS:'admin@example.test'};
@@ -36,4 +36,31 @@ test('radar protegido, observações imutáveis, importação simulada e HTML se
  assert.equal((await f.post('/admin/radar/import',data)).status,409);
  const r=await f.call('/admin/radar',{},f.admin);assert.equal(r.status,200);const body=await r.text();assert.match(body,/SIMULADO/);assert.doesNotMatch(body,/<script>/);assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM price_observations').get().n,1);
  assert.equal((await f.post('/admin/radar/import',{...data,variant:'256GB',evidence_kind:'manual_authorized'})).status,400);
+});
+
+import {enqueueSimulation,claimSimulation,finishSimulation,expireSimulation,cancelSimulation} from '../src/outbox.js';
+function queueFixture(){
+ const f=fixture(),now=new Date('2026-12-16T13:00:00Z');
+ f.sqlite.exec("UPDATE settings SET enabled=1; UPDATE communities SET status='active',invite_verified=1,admins_confirmed=1,invite_url='https://chat.whatsapp.com/abcdefghijk123',category_include='Casa',min_score=60 WHERE slug='casa-utilidades'");
+ f.sqlite.exec("INSERT INTO listings(id,provider,external_id,variant,title,category,merchant,condition) VALUES('listing','shopee','x','v','Teste','Casa','Loja','new')");
+ const stmt=f.sqlite.prepare("INSERT INTO price_observations(id,listing_id,source_ref,observed_at,price_cents,shipping_cents,available,evidence_kind,rating,review_count,seller_rating,benefit_grade,feature_grade,benefit_evidence,feature_evidence) VALUES(?,'listing','fixture',?,?,0,1,'simulation',5,1000,5,25,10,'Teste','Teste')");
+ ['2026-12-01','2026-12-08','2026-12-15','2026-12-16'].forEach((d,i)=>stmt.run('o'+i,d+'T12:00:00.000Z',i===3?7000:10000));
+ return {...f,now};
+}
+test('fila simulada: deduplicação, lease exclusivo, confirmação sem efeito externo',async()=>{
+ const f=queueFixture(),id=await enqueueSimulation(f.env.DB,'o3','casa-utilidades','dev',f.now);assert.ok(id);assert.equal(await enqueueSimulation(f.env.DB,'o3','casa-utilidades','dev',f.now),null);
+ const job=await claimSimulation(f.env.DB,'dev',f.now);assert.equal(job.id,id);assert.match(job.payload,/NÃO ENVIAR/);assert.equal(await claimSimulation(f.env.DB,'dev',f.now),null);
+ assert.equal(await finishSimulation(f.env.DB,{...job,lease_token:'incorrect'},'dev',f.now),false);
+ assert.equal(await finishSimulation(f.env.DB,job,'dev',f.now),true);assert.equal(await finishSimulation(f.env.DB,job,'dev',f.now),false);
+ assert.equal(f.sqlite.prepare('SELECT status FROM publication_jobs').get().status,'confirmed');assert.equal(f.sqlite.prepare("SELECT COUNT(*) n FROM publication_events WHERE action='confirmed_simulated'").get().n,1);
+});
+test('lease expirada torna estado incerto; produção desativada; sem reenvio',async()=>{
+ const f=queueFixture();await assert.rejects(enqueueSimulation(f.env.DB,'o3','casa-utilidades','production',f.now));const id=await enqueueSimulation(f.env.DB,'o3','casa-utilidades','dev',f.now);const job=await claimSimulation(f.env.DB,'dev',f.now);
+ const later=new Date(f.now.getTime()+180000);await expireSimulation(f.env.DB,later);
+ assert.equal(f.sqlite.prepare('SELECT status FROM publication_jobs').get().status,'uncertain');assert.equal(await claimSimulation(f.env.DB,'dev',later),null);assert.equal(await finishSimulation(f.env.DB,job,'dev',later),false);assert.equal(await cancelSimulation(f.env.DB,id,'dev',later),true);
+});
+test('pausa ou alteração de comunidade cancela tarefa antes do claim',async()=>{
+ const f=queueFixture();await enqueueSimulation(f.env.DB,'o3','casa-utilidades','dev',f.now);
+ f.sqlite.exec("UPDATE communities SET status='paused',version=version+1 WHERE slug='casa-utilidades'");
+ assert.equal(await claimSimulation(f.env.DB,'dev',f.now),null);assert.equal(f.sqlite.prepare('SELECT status FROM publication_jobs').get().status,'cancelled');
 });

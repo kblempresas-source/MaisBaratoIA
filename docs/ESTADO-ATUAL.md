@@ -19,3 +19,8 @@
 - CI da correção A (98540dd09dafbb6f4f8d3ca0d550672c6dcbcd87, run 49822913477): concluído com sucesso. Homologação real de A continua pendente.
 - B: migrations de catálogo/observações/analyses, importação manual autorizada (dev/homolog somente simulada), histórico conservador por variante/vendedor/condição e custo total, score/ confiança separados, filtros de elegibilidade por grupo e janela, rascunho editorial e Radar protegido. Análises calculadas sob demanda, tabela preparada para persistência futura. Não há links de afiliados, coleta externa nem IA real. Nova execução CI a conferir.
 - Próximas lacunas: ingestão em lotes/adaptadores por provedor, persistência/versionamento de análises e aprovação, orçamento IA e scheduler, C fila/agent/financeiro, D testes runtime/segurança, E indicadores. Não depender de credenciais para partes simuladas. Sem deploy, gastos ou alteração de visibilidade.
+
+## C — fila simulada 0.3.0
+- CI B (b5bf4f1e7feaef3c93d431268eb9131475438b9b, run 49824130433): 15 testes, 15 aprovados, 0 falhas, checagem de sintaxe OK.
+- C: migration de outbox e eventos, enqueue idempotente por observação/comunidade, lease de execução exclusiva, expiração, cooldown e teto por grupo, confirmação exclusivamente simulada, estado incerto sem reenvio, cancelamento, pausa e revalidação de versões. Interface administrativa integrada ao Radar. Produção bloqueada para simulador. Nenhuma conexão externa. CI desta revisão a conferir.
+- Faltam API de dispositivo, agente Windows com transporte simulado, reconciliação/telemetria, finanças, segurança e homologação real. A fila não publica WhatsApp nem confirma venda. B ainda exige adaptadores oficiais, aprovação editorial e geração de links/IA.
