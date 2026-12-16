@@ -8,3 +8,4 @@
 - Piloto comercial apenas após primeira entrega real permitida; medir comissões aprovadas, custos completos e trabalho manual. Não há métricas comerciais reais ainda.
 - Repositório público: recomendar revisão de visibilidade, nunca publicar secrets, telefones ou convites privados. Não foi alterada visibilidade nem contratado serviço.
 - Decisão complementar v1.2.1: stack candidata RPA aprovada (Python + Pywinauto/UIA + PyAutoGUI; SQLite opcional para journal local). Validação no simulador e compatibilidade Windows pendentes; nenhum envio real implantado. Bloco C preservado.
+- Decisão v1.2.2: portfólio definido pelo titular: Shopee, Mercado Livre, Amazon, Magalu e Lomadee (cadastro/uso gratuito informado no site oficial). Integrações graduais; cadastros, APIs, custos e elegibilidade ainda por validar. Nenhuma integração ativada.
