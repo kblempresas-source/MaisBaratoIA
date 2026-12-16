@@ -1,0 +1,11 @@
+{
+  // Configuração exclusivamente local. Não utilizar este UUID em deploy.
+  "name": "maisbarato-ia-dev",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": {"APP_ENV":"dev","ACCESS_AUD":"","ADMIN_EMAILS":""},
+  "d1_databases": [{"binding":"DB","database_name":"maisbarato-ia-dev","database_id":"00000000-0000-4000-8000-000000000001","migrations_dir":"migrations"}]
+  // Sem cron, serviços pagos, URLs públicas ou credenciais por default.
+}

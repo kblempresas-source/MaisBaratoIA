@@ -1,0 +1,92 @@
+import {campaignKey,validSlug,publicEligible,inviteUrl,communityInput,settingsInput,integer,textField,localParts} from './domain.js';
+import {page,landing,adminPage} from './views.js';
+const headers={'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",'x-content-type-options':'nosniff','referrer-policy':'no-referrer','permissions-policy':'camera=(), microphone=(), geolocation=()'};
+const html=(body,status=200,extra={})=>new Response(body,{status,headers:{...headers,...extra}});
+const error=(message,status=400)=>html(page('MaisBarato IA','<div class="error">'+String(message).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))+'</div><p><a href="/">Voltar à página inicial</a></p>',{noindex:true}),status);
+const redirect=location=>new Response(null,{status:303,headers:{location,'cache-control':'no-store','referrer-policy':'no-referrer'}});
+const all=async(db,sql,...args)=>(await db.prepare(sql).bind(...args).all()).results;
+const first=(db,sql,...args)=>db.prepare(sql).bind(...args).first();
+function background(ctx,p){if(ctx?.waitUntil)ctx.waitUntil(p.catch(()=>{}));}
+async function event(db,type,slug,campaign){return db.prepare('INSERT INTO analytics_daily(day,event,community_slug,campaign,count) VALUES(?,?,?,?,1) ON CONFLICT(day,event,community_slug,campaign) DO UPDATE SET count=count+1').bind(localParts(new Date()).date,type,slug,campaign).run();}
+function sameOrigin(req){return req.headers.get('origin')===new URL(req.url).origin;}
+async function form(req){
+ if(!sameOrigin(req))throw new Error('Origem inválida');
+ if(!/^application\/x-www-form-urlencoded(?:;|$)/i.test(req.headers.get('content-type')||''))throw new Error('Formato inválido');
+ const reader=req.body?.getReader();if(!reader)throw new Error('Dados ausentes');
+ const decoder=new TextDecoder();let bytes=0,body='';
+ try{while(true){const {done,value}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>12000){await reader.cancel();throw new Error('Dados excedem o limite');}body+=decoder.decode(value,{stream:true});}body+=decoder.decode();}finally{reader.releaseLock();}
+ return new URLSearchParams(body);
+}
+async function adminIdentity(env,ctx){
+ // Cloudflare Access context is provided by the runtime, not request headers.
+ // No Static Assets binding is used; see Cloudflare Access ctx.access limitations.
+ const audience=env.ACCESS_AUD,allowed=(env.ADMIN_EMAILS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
+ if(!audience||!allowed.length||!ctx?.access||ctx.access.aud!==audience)return null;
+ try {const user=await ctx.access.getIdentity();const email=typeof user?.email==='string'?user.email.toLowerCase():'';return allowed.includes(email)?email:null;}catch{return null;}
+}
+const audit=(db,actor,action,entity)=>db.prepare('INSERT INTO audit_log(id,actor,action,entity) SELECT ?,?,?,? WHERE changes()=1').bind(crypto.randomUUID(),actor,action,entity);
+async function mutate(db,table,keyColumn,key,version,values,actor,action){
+ // Only internal static table/column names enter SQL; values are bound.
+ const cols=Object.keys(values);const sql='UPDATE '+table+' SET '+cols.map(k=>k+'=?').join(',')+",version=version+1,updated_at=datetime('now') WHERE "+keyColumn+'=? AND version=?';
+ const r=await db.batch([db.prepare(sql).bind(...Object.values(values),key,version),audit(db,actor,action,String(key))]);return r[0].meta.changes===1;
+}
+async function admin(req,env,ctx,url){
+ const actor=await adminIdentity(env,ctx);if(!actor)return error('Acesso administrativo restrito.',403);
+ const db=env.DB,p=url.pathname;
+ if(req.method==='GET'&&p==='/admin'){
+  const [groups,providers,s,metrics,audits]=await Promise.all([all(db,'SELECT * FROM communities ORDER BY sort_order,slug'),all(db,'SELECT * FROM providers ORDER BY slug'),first(db,'SELECT * FROM settings WHERE id=1'),all(db,"SELECT event,SUM(count) n FROM analytics_daily WHERE day>=date('now','-29 days') GROUP BY event"),all(db,'SELECT action,entity,created_at FROM audit_log ORDER BY created_at DESC LIMIT 20')]);
+  return html(adminPage(groups,providers,s,{views:metrics.find(x=>x.event==='landing_view')?.n??0,clicks:metrics.find(x=>x.event==='community_click')?.n??0},audits,url.searchParams.has('saved')?'Alteração salva.':''),200,{'x-robots-tag':'noindex, nofollow'});
+ }
+ if(req.method!=='POST')return error('Página não encontrada.',404);
+ let f;try{f=await form(req);}catch{return error('Solicitação inválida.',400);}
+ const versionRaw=f.get('version');let version;
+ try{version=integer(versionRaw,0,2147483647,'Versão');}catch{return error('Versão inválida.');}
+ try{
+  if(p==='/admin/settings'){
+   const v=settingsInput(f);if(!await mutate(db,'settings','id',1,version,v,actor,'settings.update'))return error('Configuração mudou. Reabra o painel.',409);
+  }else if(p.startsWith('/admin/communities/')){
+   const slug=p.slice('/admin/communities/'.length);
+   if(slug==='new'){
+    const values=communityInput(f,null);const keys=Object.keys(values);
+    const r=await db.batch([db.prepare('INSERT OR IGNORE INTO communities('+keys.join(',')+') VALUES('+keys.map(()=>'?').join(',')+')').bind(...Object.values(values)),audit(db,actor,'community.create',values.slug)]);
+    if(r[0].meta.changes!==1)return error('Identificador já existe.',409);
+   }else{
+    if(!validSlug(slug))return error('Comunidade inválida.');
+    const prev=await first(db,'SELECT * FROM communities WHERE slug=?',slug);if(!prev)return error('Comunidade inexistente.',404);
+    const v=communityInput(f,prev);delete v.slug;if(!await mutate(db,'communities','slug',slug,version,v,actor,'community.update'))return error('Registro mudou. Reabra o painel.',409);
+   }
+  }else if(p.startsWith('/admin/providers/')){
+   const slug=p.slice('/admin/providers/'.length),status=f.get('status');
+   if(!validSlug(slug)||!['pending','review','paused'].includes(status))return error('Provedor inválido.');
+   const notes=f.get('notes')||'';textField(notes,0,500,'Observação');
+   if(!await mutate(db,'providers','slug',slug,version,{status,notes},actor,'provider.update'))return error('Provedor inexistente ou alterado.',409);
+  }else return error('Página não encontrada.',404);
+ }catch(err){if(err instanceof Error&&/inválid|limite|Confirme|Horários|Preencha|Escolha|Faixa/.test(err.message))return error(err.message);return error('Não foi possível salvar. Nenhuma confirmação disponível.',503);}
+ return redirect('/admin?saved=1');
+}
+export default {
+ async fetch(req,env,ctx){
+  const url=new URL(req.url),p=url.pathname;
+  try{
+   if(p==='/health'&&req.method==='GET'){await first(env.DB,'SELECT id FROM settings WHERE id=1');return new Response(JSON.stringify({ok:true,version:'0.1.0',commercial:false}),{headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});}
+   if(p==='/robots.txt'&&req.method==='GET')return new Response(env.APP_ENV==='production'?'User-agent: *\nDisallow: /admin\nDisallow: /entrar/\n':'User-agent: *\nDisallow: /\n',{headers:{'content-type':'text/plain; charset=utf-8'}});
+   if(p==='/privacidade'&&req.method==='GET')return html(page('Privacidade — MaisBarato IA','<h1>Privacidade e transparência</h1><div class="card"><p>Não exigimos cadastro para escolher uma comunidade. Nesta versão, registramos contagens agregadas de visitas e cliques por dia e código de campanha, sem coletar números de telefone ou conteúdo das conversas.</p><p>Ao entrar em um grupo, você será direcionado ao WhatsApp e estará sujeito às suas regras e políticas. Podemos receber comissões de afiliados; não realizamos o checkout.</p><p>Esta é a política preliminar de desenvolvimento. A identificação do responsável e seu canal de privacidade serão confirmados antes do lançamento público.</p></div>',{noindex:true}));
+   if(p==='/admin'||p.startsWith('/admin/'))return await admin(req,env,ctx,url);
+   if(p==='/'&&req.method==='GET'){
+    const campaign=campaignKey(url.searchParams.get('utm_campaign')||url.searchParams.get('ref'));
+    const groups=(await all(env.DB,"SELECT slug,name,kind,description,icon,status,invite_url,invite_verified,admins_confirmed FROM communities WHERE status='active' AND invite_verified=1 AND admins_confirmed=1 ORDER BY featured DESC,sort_order,slug")).filter(publicEligible);
+    if(!/bot|crawler|spider|preview/i.test(req.headers.get('user-agent')||'')&&!req.headers.get('purpose')&&!url.searchParams.has('q'))background(ctx,event(env.DB,'landing_view','',campaign));
+    return html(landing(groups,campaign,(url.searchParams.get('q')||'').slice(0,80),env.APP_ENV!=='production'));
+   }
+   if(p.startsWith('/entrar/')&&req.method==='POST'){
+    const slug=p.slice(8);if(!validSlug(slug))return error('Comunidade não encontrada.',404);
+    let f;try{f=await form(req);}catch{return error('Solicitação inválida.');}
+    const g=await first(env.DB,'SELECT * FROM communities WHERE slug=?',slug);
+    if(!g||!publicEligible(g))return error('Esta comunidade está indisponível no momento.',404);
+    background(ctx,event(env.DB,'community_click',slug,campaignKey(f.get('campaign'))));
+    return redirect(inviteUrl(g.invite_url));
+   }
+   return error('Página não encontrada.',404);
+  }catch{return error('Serviço temporariamente indisponível.',503);}
+ }
+};
