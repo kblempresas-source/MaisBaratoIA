@@ -61,3 +61,6 @@ O titular decidiu não manter ambiente Cloudflare de homologação separado. Est
 
 ## 0.12.0 — priorização comercial
 - CI 0.11.0 run 49831611772 concluído com sucesso. Termos de comissão por observação, base, taxa, teto, evidência, prazo, revisão e controle de versão; estimativa bruta por venda sem inferir conversão ou rentabilidade líquida. Ranking preserva elegibilidade, score e confiança antes de critérios comerciais. Demandas compatíveis e painel protegido. Termos reais exigem permissões. Migration 0011, CI a conferir.
+
+## 0.13.0 — Lomadee links e pedidos
+- CI 0.12.0 run 49832187618 aprovado. Cliente REST oficial de pedidos, canais e encurtador; criação de candidato por canal, reserva de tentativa, bloqueio de duplicidade/ambiguidade, snapshots de pedidos e tela de consulta, flags desativadas. Schema de encurtamento consultado via espelho OpenAPI, página oficial indisponível. Testes mock e migration 0012; CI a verificar. Não confundir snapshots com comissões recebidas; falta validar unidade, estados, formato do canal e resposta com conta real. Não houve envio ou consulta real.

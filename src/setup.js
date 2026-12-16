@@ -16,6 +16,7 @@ export async function setupData(env){
  ['Programação','Definir dias, janela e orçamento e habilitar a programação quando autorizado',Boolean(s?.enabled),'/admin#config'],
  ['Limite de analytics','Binding configurado; não confirma proteção total contra abuso',Boolean(env.ANALYTICS_LIMIT),null],
  ['Lomadee','Credencial, flags e política de catálogo/histórico registradas; acesso real a validar',Boolean(env.LOMADEE_API_KEY&&env.LOMADEE_ENABLED==='true'&&env.LOMADEE_NEW_ONLY==='true'&&policies.some(p=>p.provider==='lomadee'&&p.catalog&&p.history_allowed&&p.retention_days&&p.verified_at)),'/admin/integrations'],
+ ['Lomadee links e pedidos','Escopos shortener:write, channels:read e orders:read, flags independentes; teste real pendente',Boolean(env.LOMADEE_API_KEY&&env.LOMADEE_LINKS_ENABLED==='true'&&env.LOMADEE_ORDERS_ENABLED==='true'&&env.LOMADEE_CHANNEL_ID&&env.LOMADEE_DESTINATION_HOSTS&&policies.some(p=>p.provider==='lomadee'&&p.links&&p.reports&&p.channel_allowed&&p.verified_at)),'/admin/lomadee'],
  ['IA','Binding, modelo, reserva e permissão por provedor; custo real a validar',Boolean(env.AI&&env.AI_MODEL&&env.AI_ENABLED==='true'&&Number(env.AI_RESERVE_CENTS)>0&&policies.some(p=>p.ai_allowed&&p.verified_at)),'/admin/commercial'],
  ['Desktop Agent','Dispositivo ativo registrado; transporte atual é apenas simulação',devices.some(d=>d.state==='active'&&d.last_seen),'/admin/devices'],
  ['Transporte comercial real','Não implementado. Não há autorização comprovada de modalidade nem teste real',false,'/admin/queue']

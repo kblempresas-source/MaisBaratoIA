@@ -6,7 +6,7 @@ import {inviteUrl,inWindow,publicEligible,campaignKey} from '../src/domain.js';
 import worker from '../src/worker.js';
 function fixture(){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');
- for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql','0010_review_queue.sql','0011_commercial_priority.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
+ for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql','0010_review_queue.sql','0011_commercial_priority.sql','0012_lomadee_api.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
  const prepare=sql=>({bind(...args){return {first:async()=>sqlite.prepare(sql).get(...args)??null,all:async()=>({results:sqlite.prepare(sql).all(...args)}),run:async()=>({meta:{changes:sqlite.prepare(sql).run(...args).changes}})};}});
  const DB={prepare,async batch(stmts){sqlite.exec('BEGIN');try{const out=[];for(const s of stmts)out.push(await s.run());sqlite.exec('COMMIT');return out;}catch(e){sqlite.exec('ROLLBACK');throw e;}}};
  const env={DB,APP_ENV:'dev',ACCESS_AUD:'test-aud',ADMIN_EMAILS:'admin@example.test'};
@@ -153,3 +153,30 @@ test('priorização preserva qualidade, demanda e comissão com evidência',asyn
  assert.equal((await commercialRanking(db,new Date('2026-12-16T16:01:00Z')))[0].commercial.gross_cents,null);assert.equal(grossCommission({base_cents:999,rate_bps:500,cap_cents:null}),49);
  assert.equal((await f.call('/admin/priority')).status,403);assert.equal((await f.call('/admin/priority',{},f.admin)).status,200);
 });
+
+import {generateLomadeeLink,syncLomadeeOrders,normalizeOrders,selectShortLink} from '../src/lomadee.js';
+function lomadeeFixture(){
+ const f=fixture(),now=new Date('2026-12-16T13:00:00Z');
+ f.sqlite.exec("UPDATE settings SET enabled=1; UPDATE provider_policies SET catalog=1,history_allowed=1,retention_days=10,links=1,reports=1,channel_allowed=1,verified_at='2026-12-16',evidence='synthetic',affiliate_hosts='lmdee.link' WHERE provider='lomadee'; INSERT INTO listings(id,provider,external_id,variant,title,category,merchant,condition) VALUES('lom-list','lomadee','org:p','v','Teste','Casa','Loja','new'); INSERT INTO price_observations(id,listing_id,source_ref,observed_at,price_cents,shipping_cents,available,evidence_kind) VALUES('lom-o','lom-list','fixture','2026-12-16T12:00:00.000Z',1000,0,1,'manual_authorized')");
+ Object.assign(f.env,{APP_ENV:'production',COMMERCIAL_ENABLED:'true',LOMADEE_LINKS_ENABLED:'true',LOMADEE_ORDERS_ENABLED:'true',LOMADEE_API_KEY:'synthetic-key',LOMADEE_CHANNEL_ID:'channel',LOMADEE_DESTINATION_HOSTS:'store.example'});
+ return {...f,now};
+}
+test('Lomadee link: canal exato, candidato, sem reenvio ou publicação',async()=>{
+ const f=lomadeeFixture(),form=new URLSearchParams({observation:'lom-o',organization:'org',destination:'https://store.example/p',attested:'on'});let calls=0;
+ const fake=async(url,opts)=>{calls++;assert.equal(new URL(url).hostname,'api.lomadee.com.br');assert.equal(opts.redirect,'error');if(url.endsWith('/channels'))return Response.json({data:[{id:'channel',active:true}]});assert.equal(opts.method,'POST');const b=JSON.parse(opts.body);assert.equal(b.organizationId,'org');assert.equal(b.type,'Custom');assert.ok(b.mdasc);return Response.json([{availableChannel:{id:'channel'},shortUrls:['https://lmdee.link/test']}]);};
+ await assert.rejects(generateLomadeeLink({...f.env,LOMADEE_LINKS_ENABLED:'false'},form,'admin',f.now,fake));assert.equal(calls,0);
+ const r=await generateLomadeeLink(f.env,form,'admin',f.now,fake);assert.equal(r.state,'candidate');assert.equal(r.href,'https://lmdee.link/test');assert.equal((await generateLomadeeLink(f.env,form,'admin',f.now,fake)).state,'candidate');assert.equal(calls,2);assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM affiliate_links').get().n,0);
+ assert.throws(()=>selectShortLink([{availableChannel:{id:'other'},shortUrls:['https://lmdee.link/test']}],'channel','lmdee.link'));
+});
+test('Lomadee pedido: snapshot idempotente, sem inferir recebimento',async()=>{
+ const f=lomadeeFixture(),form=new URLSearchParams({from:'2026-12-01',to:'2026-12-16',page:'1'});
+ const body={data:[{data:{id:'order1',organizationId:'org',status:'pending',commissionStatus:'pending',createdAt:'2026-12-15T13:00:00Z',value:1000,commission:50,customer:'do not persist'}}],meta:{page:1,totalPages:2}};
+ const fake=async(url,opts)=>{assert.equal(new URL(url).pathname,'/affiliate/orders');assert.equal(new URL(url).searchParams.get('limit'),'30');assert.equal(opts.redirect,'error');return Response.json(body);};
+ assert.deepEqual(await syncLomadeeOrders(f.env,form,'admin',f.now,fake),{count:1,totalPages:2,page:1});
+ await syncLomadeeOrders(f.env,form,'admin',new Date(f.now.getTime()+61000),fake);
+ assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM lomadee_order_snapshots').get().n,1);
+ assert.equal(f.sqlite.prepare('SELECT unit FROM lomadee_order_snapshots').get().unit,'unknown');assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM commission_events').get().n,0);
+ assert.throws(()=>normalizeOrders({...body,meta:{page:2,totalPages:2}},1));
+ assert.equal((await f.call('/admin/lomadee')).status,403);assert.equal((await f.call('/admin/lomadee',{},f.admin)).status,200);
+});
+test('link incerto não repete POST após resposta ambígua',async()=>{const f=lomadeeFixture(),form=new URLSearchParams({observation:'lom-o',organization:'org',destination:'https://store.example/p',attested:'on'});let count=0;const fake=async(url)=>{count++;return url.endsWith('/channels')?Response.json({data:[{id:'channel',active:true}]}):Response.json([]);};await assert.rejects(generateLomadeeLink(f.env,form,'admin',f.now,fake));assert.equal((await generateLomadeeLink(f.env,form,'admin',f.now,fake)).state,'uncertain');assert.equal(count,2);});

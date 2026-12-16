@@ -20,6 +20,8 @@ import {setupData,setupPage} from './setup.js';
 import {importCommissionReport} from './reports.js';
 import {commercialRanking,saveCommissionTerms} from './priority.js';
 import {priorityPage} from './priority-view.js';
+import {generateLomadeeLink,syncLomadeeOrders,lomadeeData} from './lomadee.js';
+import {lomadeePage} from './lomadee-view.js';
 const headers={'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",'x-content-type-options':'nosniff','referrer-policy':'no-referrer','permissions-policy':'camera=(), microphone=(), geolocation=()'};
 const html=(body,status=200,extra={})=>new Response(body,{status,headers:{...headers,...extra}});
 const error=(message,status=400)=>html(page('MaisBarato IA','<div class="error">'+String(message).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))+'</div><p><a href="/">Voltar à página inicial</a></p>',{noindex:true}),status);
@@ -71,6 +73,7 @@ async function admin(req,env,ctx,url){
  if(req.method==='GET'&&p==='/admin/setup')return html(setupPage(await setupData(env)),200,{'x-robots-tag':'noindex, nofollow'});
  if(req.method==='GET'&&p==='/admin/editorial'){const d=await reviewData(db,url.searchParams.get('observation')||'');return d?html(reviewPage(d),200,{'x-robots-tag':'noindex, nofollow'}):error('Observação não encontrada.',404);}
  if(req.method==='GET'&&p==='/admin/hunt')return html(huntPage(await listHunts(db)),200,{'x-robots-tag':'noindex, nofollow'});
+ if(req.method==='GET'&&p==='/admin/lomadee')return html(lomadeePage(await lomadeeData(db)),200,{'x-robots-tag':'noindex, nofollow'});
  if(req.method==='GET'&&p==='/admin/integrations')return html(providerPage(providerCapabilities(),await compareEquivalent(db),await all(db,'SELECT id,provider,title,variant FROM listings ORDER BY created_at DESC LIMIT 100'),await all(db,'SELECT provider,query,status,imported,skipped,error_code,started_at FROM provider_runs ORDER BY started_at DESC LIMIT 20')),200,{'x-robots-tag':'noindex, nofollow'});
  if(req.method==='GET'&&p==='/admin/devices')return html(devicePage(await listDevices(db),['dev','test'].includes(env.APP_ENV)),200,{'x-robots-tag':'noindex, nofollow'});
  if(req.method==='GET'&&p==='/admin/commercial')return html(commercialPage(await commercialData(db)),200,{'x-robots-tag':'noindex, nofollow'});
@@ -85,6 +88,7 @@ async function admin(req,env,ctx,url){
  if(p==='/admin/priority'){try{return await saveCommissionTerms(db,f,actor)?redirect('/admin/priority'):error('Registro alterado.',409);}catch(e){return error(/inválid|Confirme|limite/.test(e.message)?e.message:'Não foi possível registrar condições.',400);}}
  if(p==='/admin/editorial'){try{return await saveReview(db,f,actor)?redirect('/admin/editorial?observation='+encodeURIComponent(f.get('observation'))):error('Revisão alterada.',409);}catch(e){return error(/inválid|Confirme|Ressalva|Aviso/.test(e.message)?e.message:'Não foi possível salvar revisão.',400);}}
  if(p==='/admin/hunt'){try{return await changeHunt(db,f,actor)?redirect('/admin/hunt'):error('Registro duplicado ou alterado.',409);}catch{return error('Busca inválida.',400);}}
+ if(p.startsWith('/admin/lomadee/')){try{if(p==='/admin/lomadee/link'){await generateLomadeeLink(env,f,actor);return redirect('/admin/lomadee');}if(p==='/admin/lomadee/orders'){const r=await syncLomadeeOrders(env,f,actor);return html(page('Pedidos Lomadee','<h1>Consulta concluída</h1><p>Registros: '+r.count+' · Página '+r.page+' de '+r.totalPages+'</p><a href="/admin/lomadee">Voltar</a>',{admin:true}));}return error('Página não encontrada.',404);}catch(e){return error(/inválid|Confirme|desativada|janela|Falha|Limite/.test(e.message)?e.message:'Não foi possível consultar.',400);}}
  if(p.startsWith('/admin/integrations/')){try{
   const action=p.slice('/admin/integrations/'.length);let message='Registro salvo.';
   if(action==='import'){if(f.get('attested')!=='on')throw Error('Confirme a origem autorizada');const result=await importBatch(db,f.get('provider'),JSON.parse(f.get('items')||'[]'),{actor,simulation:env.APP_ENV!=='production'});message='Importados: '+result.imported+' · Duplicados: '+result.duplicates;}
@@ -155,7 +159,7 @@ export default {
  async fetch(req,env,ctx){
   const url=new URL(req.url),p=url.pathname;
   try{
-   if(p==='/health'&&req.method==='GET'){if(!await first(env.DB,'SELECT id FROM settings WHERE id=1'))return error('Banco indisponível.',503);return new Response(JSON.stringify({ok:true,version:'0.12.0',commercial:false}),{headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});}
+   if(p==='/health'&&req.method==='GET'){if(!await first(env.DB,'SELECT id FROM settings WHERE id=1'))return error('Banco indisponível.',503);return new Response(JSON.stringify({ok:true,version:'0.13.0',commercial:false}),{headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});}
    if(p==='/robots.txt'&&req.method==='GET')return new Response(launchReady(env)?'User-agent: *\nDisallow: /admin\nDisallow: /api/\nDisallow: /entrar/\nSitemap: '+canonicalOrigin(env.PUBLIC_ORIGIN)+'/sitemap.xml\n':'User-agent: *\nDisallow: /\n',{headers:{'content-type':'text/plain; charset=utf-8'}});
    if(p==='/sitemap.xml'&&req.method==='GET')return launchReady(env)?new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>'+e(canonicalOrigin(env.PUBLIC_ORIGIN))+'/</loc></url></urlset>',{headers:{'content-type':'application/xml; charset=utf-8'}}):error('Não publicado.',404);
    if(p==='/favicon.svg'&&req.method==='GET')return new Response('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#12683a"/><path d="M14 43V21h7l11 13 11-13h7v22h-8V32l-10 11-10-11v11z" fill="#fff"/></svg>',{headers:{'content-type':'image/svg+xml','cache-control':'public,max-age=86400','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'"}});
