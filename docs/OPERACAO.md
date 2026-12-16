@@ -19,3 +19,6 @@ Ver ../agent/README.md. CLI/GUI exclusivamente simulado local, sem WhatsApp, sem
 
 ## Implantação, dados e incidentes
 Um Worker/D1 remoto, workers.dev primeiro, domínio próprio posterior. Ver IMPLANTACAO.md; sem homologação separada, sem deploy automático. Credenciais via secrets protegidos. Export/restore de backup somente em ambiente local isolado; `npm run verify:backup -- caminho.sql` testa SQL confiável. Backup periódico e RPO/RTO ainda precisam ser validados. Em falha, pausar operação, preservar evidências e evitar reenvio; não contornar restrições de plataforma. Nenhum gasto contratado. Configurações finais: PENDENCIAS-FINAIS.md.
+
+## Ciclo comercial 0.16.0
+/admin/pipeline (admin) reúne candidatos sintéticos elegíveis, rascunhos e estado de fila. Executar ciclo cria até dez rascunhos novos ou enfileira revisões aprovadas. Tom controlado (direto/técnico) e perfil do grupo mudam título, não fatos, ressalvas ou avisos. Revisão manual ainda obrigatória; rejeições preservadas. Apenas dev/test, nenhuma mensagem real; não instalar cron remoto para esse simulador.

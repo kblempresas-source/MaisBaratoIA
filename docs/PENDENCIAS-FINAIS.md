@@ -19,3 +19,5 @@ A: landing, gestão de 18 presets, campanhas, analytics agregadas, configuraçõ
 6. Aprovar implantação, smoke remoto, backup/restore, privacidade, piloto e métricas reais antes de ativar comercialmente.
 
 Não é uma release pronta. Sem gastos ou agendamento de desenvolvimento. Próximas atividades devem partir de ESTADO-ATUAL.md e do HEAD real.
+
+0.16.0: ciclo integrado de rascunhos e fila em laboratório implementado; permanece pendente automação comercial real e validação visual/segurança. Evidências em ESTADO-ATUAL.md.

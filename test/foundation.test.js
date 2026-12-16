@@ -205,3 +205,26 @@ test('Lomadee sync reconcilia somente regra habilitada, sem receber automaticame
  assert.equal(r.reconciliation.imported,1);assert.equal(f.sqlite.prepare('SELECT state FROM commission_events').get().state,'approved');
  assert.equal((await f.call('/admin/lomadee',{},f.admin)).status,200);
 });
+
+import {pipelineData,pipelineCycle,communityDraft} from '../src/pipeline.js';
+test('pipeline: rascunho personalizado, aprovação humana preservada, fila idempotente',async()=>{
+ const f=queueFixture(false),db=f.env.DB;
+ f.sqlite.exec("UPDATE communities SET editorial_voice='direto' WHERE slug='casa-utilidades'");
+ let p=await pipelineData(f.env,f.now);assert.equal(p.candidates.length,1);assert.match(p.candidates[0].text,/Oferta selecionada/);assert.match(p.candidates[0].text,/comissão/);
+ assert.deepEqual(await pipelineCycle(f.env,'admin',f.now),{state:'done',drafts:1,queued:0,skipped:0});
+ assert.equal(f.sqlite.prepare('SELECT state FROM editorial_reviews').get().state,'draft');
+ assert.equal((await pipelineCycle(f.env,'admin',f.now)).drafts,0);
+ assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM publication_jobs').get().n,0);
+ const r=f.sqlite.prepare('SELECT * FROM editorial_reviews').get();
+ assert.equal(await saveReview(db,new URLSearchParams({observation:'o3',community:'casa-utilidades',version:String(r.version),state:'approved',content:r.content,attested:'on'}),'admin',f.now),true);
+ assert.equal((await pipelineCycle(f.env,'admin',f.now)).queued,1);assert.equal((await pipelineCycle(f.env,'admin',f.now)).queued,0);
+ const job=await claimSimulation(db,'dev',f.now);assert.ok(job);assert.equal(job.payload,r.content);assert.equal(await finishSimulation(db,job,'dev',f.now),true);
+ assert.equal((await f.call('/admin/pipeline')).status,403);assert.equal((await f.call('/admin/pipeline',{},f.admin)).status,200);
+});
+test('pipeline: bloqueia produção, janela fechada e não altera revisão rejeitada',async()=>{
+ const f=queueFixture(false);await assert.rejects(pipelineCycle({...f.env,APP_ENV:'production'},'admin',f.now));
+ f.sqlite.exec('UPDATE settings SET enabled=0');assert.equal((await pipelineCycle(f.env,'admin',f.now)).state,'outside_window');
+ f.sqlite.exec('UPDATE settings SET enabled=1');await pipelineCycle(f.env,'admin',f.now);
+ f.sqlite.exec("UPDATE editorial_reviews SET state='rejected',content='rejeitado manualmente'");await pipelineCycle(f.env,'admin',f.now);
+ assert.equal(f.sqlite.prepare('SELECT content FROM editorial_reviews').get().content,'rejeitado manualmente');assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM publication_jobs').get().n,0);
+});

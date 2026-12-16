@@ -75,3 +75,6 @@ O titular decidiu não manter ambiente Cloudflare de homologação separado. Est
 
 ## 0.15.0 — conciliação Lomadee
 - CI 0.14.0 run 49834220506 aprovado integralmente. Regras explícitas por marca, estados exatos e unidade comprovada; conciliação após consulta ou manual de snapshot, opt-in desligado por padrão; eventos financeiros idempotentes, conflitos preservados, sem inferir recebimento. Migration 0013. CI 0.15.0 a verificar. Nenhuma chamada externa, implantação ou gasto realizado.
+
+## 0.16.0 — ciclo comercial integrado em laboratório
+- CI documental 1.2.4 run 49835903953 aprovado. Novo /admin/pipeline integra ranking, candidatos sintéticos, rascunho personalizado por perfil/tom controlado e enfileiramento de revisões aprovadas. Sem aprovação automática, sem reescrever rejeições, produção bloqueada; lotes limitados, versões e observação vigente verificadas, teste integrado até confirmação simulada. CI desta revisão a conferir. Nenhuma coleta/entrega real.
