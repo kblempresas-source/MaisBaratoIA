@@ -1,0 +1,23 @@
+# Registro de decisões vigentes
+Data de consolidação: 16/12/2026. Decisões aprovadas pelo titular separadas de escolhas de implementação e gates.
+
+| ID | Decisão | Natureza |
+|---|---|---|
+| D01 | Nome provisório MaisBarato IA, slogan A IA pesquisa. Você economiza.; marca TOORU. Consulta INPI/domínio ainda pendente. | Titular |
+| D02 | WhatsApp único canal; divulgação institucional manual em grupos de terceiros; ofertas somente em grupos próprios, adesão voluntária. | Titular |
+| D03 | Comunidades por segmento e perfil de oferta, 18 presets internos; cadastro interno não cria grupo real. Dois admins, regras independentes. | Titular |
+| D04 | Shopee, Mercado Livre, Amazon, Magalu, Lomadee se gratuita/viável; nenhuma ampliação sem decisão. | Titular |
+| D05 | PC Windows dedicado e agente local; meta de autonomia, sem autorização presumida de RPA. | Titular |
+| D06 | Histórico publicamente apenas quando favorável e comprovado; ausência interna, ressalvas materiais preservadas. | Titular |
+| D07 | Desenvolvimento direto no ChatGPT, sem Claude nem agendamento de desenvolvimento; avançar sem interromper por credenciais. | Titular |
+| D08 | Repositório público durante desenvolvimento; manter segredos e dados privados fora do Git. | Titular |
+| D09 | Sem homologação remota, único Worker/D1, workers.dev inicialmente, domínio próprio posterior no mesmo banco. | Titular |
+| D10 | Priorizar custo zero/mínimo, sem contratação sem aprovação; R$100/mês e 07–22 são propostas editáveis, não contratação. | Restrição e defaults |
+| D11 | JS ESM, SSR, D1, Python padrão, DPAPI e Tkinter; Wrangler fixado; fila D1. | Implementação |
+| D12 | Transporte exclusivamente simulado; revisão aprovada e vinculada à fila, lease, pausa, revogação, fail closed e sem reenvio incerto. | Implementação/gate |
+| D13 | APIs reais desligadas por default; política de permissões por provedor, retenção, links, canal, IA e relatórios. Sem scraping não autorizado. | Implementação/gate |
+| D14 | Score editorial independente de estimativa de comissão; nenhuma receita presumida. | Implementação/gate |
+| D15 | Lomadee: links candidatos; snapshots de pedido; conciliação por marca/estados/unidade comprovados; nunca inferir recebimento. | Implementação/gate |
+| D16 | CI local não substitui validação real. Não publicar produção ou alegar operação completa sem testes e autorização. | Gate |
+
+Sem novos blocos além de A–E. Documentos históricos não anulam decisões posteriores. Configurações externas e pendências de código: PENDENCIAS-FINAIS.md.

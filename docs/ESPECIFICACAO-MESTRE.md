@@ -1,5 +1,17 @@
 # MaisBarato IA — Especificação mestre
 
+## Contexto vigente — revisão documental 1.2.4 (16/12/2026)
+Este resumo prevalece sobre trechos históricos ou propostas anteriores em caso de divergência. Leia [estado atual](ESTADO-ATUAL.md) para evidência de implementação e [decisões](DECISOES.md) para regras vigentes. Não confundir especificação com funcionalidades entregues.
+- Desenvolvimento diretamente no ChatGPT, sem agendamento de desenvolvimento e sem Claude. Executar ciclos de análise, implementação, testes, correção e checkpoint; não pedir aprovação para passos independentes. Resumos objetivos. Agendador comercial do próprio sistema é outra coisa e permanece desligado até configuração.
+- Um único ambiente remoto Cloudflare Workers/D1, inicialmente workers.dev; sem homologação remota. Validar localmente e no CI; deploy e smoke real somente com autorização e credenciais. Domínio posterior no mesmo Worker e D1.
+- Repositório público por decisão do titular durante o desenvolvimento. Não alterar visibilidade automaticamente nem versionar dados privados, segredos, convites reais ou configurações particulares.
+- Implementação atual: JavaScript ES modules, SSR HTML no Worker, D1, Python 3.11+ com DPAPI/Tkinter, sem dependências runtime adicionais por padrão. TypeScript, React, Static Assets, Queues e R2 eram alternativas/propostas, não componentes implantados; reavaliar apenas quando houver necessidade comprovada.
+- Cinco programas selecionados: Shopee, Mercado Livre, Amazon, Magalu, Lomadee (condicionada a custo aceitável, preferência gratuita). Cadastro não significa API autorizada. Lomadee possui cliente de catálogo, links candidatos, pedidos e conciliação opt-in por regras verificadas; demais programas possuem importação padronizada e dependem de acesso/especificação e permissões. Nenhuma API testada com conta real.
+- WhatsApp é o único canal de distribuição, somente grupos próprios opt-in; divulgação institucional em grupos de terceiros manual pelo titular. Dois administradores por grupo. Agente simula exclusivamente em janela própria ou CLI, sem interagir com WhatsApp. RPA real não está entregue; modalidade permitida deve ser comprovada antes de qualquer integração real. Nunca contornar restrição.
+- Custo incremental preferencialmente zero, orçamento inicial proposto R$100/mês; não contratar sem aprovação. Flags reais desligadas. Nenhuma venda, mensagem, infraestrutura remota ou cobrança real foi registrada como resultado de teste.
+- Cinco blocos A–E mantidos. Não abrir novas fases ou repetir planejamento. Só declarar conclusão quando critérios e evidências existirem; registrar pendências de código separadas das configurações externas.
+O documento Word v1.0 extraído abaixo é fonte histórica preservada, não uma instrução para reconstruir a stack, criar homologação remota ou alterar visibilidade. As decisões posteriores prevalecem.
+
 Texto integral extraído do documento Word v1.0 (15 páginas), com atualizações vinculantes v1.1 e v1.2 abaixo. A extração preserva o conteúdo textual; tabelas podem apresentar espaçamento original e não reproduzem a diagramação do Word.
 
 ## Decisão vinculante v1.2.3 — ambiente único e domínio (16/12/2026)

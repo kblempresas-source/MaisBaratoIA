@@ -1,20 +1,21 @@
-# Entrega e condições de ativação
+# Entrega e condições de ativação — 0.15.0
+Versão de código 0.15.0 · commit d120175c358e91fec9cfe92b3a9863af56ba3d80 · [CI 49835361828](https://github.com/kblempresas-source/MaisBaratoIA/actions/runs/49835361828). CI integral aprovado (foundation, runtime local e Windows). A versão 0.14.0 teve CI integral aprovado (49834220506).
 
-Checkpoint de código 0.9.0: https://github.com/kblempresas-source/MaisBaratoIA/commit/c8c7cbf74f7139b6ba18c4d2a7db9e845013a5a7
-CI: https://github.com/kblempresas-source/MaisBaratoIA/actions/runs/49829727777
+## Implementado localmente
+A: landing, gestão de 18 presets, campanhas, analytics agregadas, configurações e Access/RBAC. B: catálogo, importação, histórico, score, comparação, IA baseada em evidência, busca Lomadee, prioridades. C: revisão, fila e agente exclusivamente simulados, DPAPI e GUI Windows, financeiro, importação de relatórios, candidato de link e consulta/conciliação Lomadee condicionados. D: CI, runtime local, scripts de configuração única, verificador de backup e gates. E: demanda, calendário, métricas básicas e estimativas. Nenhum ambiente remoto, credencial real, envio ou receita confirmada.
 
-## Entregas locais verificadas
-Landing e cadastro de grupos; campanhas e analytics agregadas; radar, importação padronizada, histórico e comparação; revisão editorial; financeiro manual; demanda e calendário; scheduler Lomadee condicionado; IA de rascunho e orçamento; fila/pareamento/heartbeat simulados; proteção DPAPI e scripts de login Windows; papéis de acesso; gates de lançamento; geração de configuração de implantação única e verificador local de backup.
+## Código/validação ainda independente quando possível
+- Integrar automação editorial/comercial de ponta a ponta dentro da simulação, melhorar seleção de destinos e personalização segura; revisar concorrência, retenção, segurança e custo por operação.
+- Completar adaptadores e relatórios quando houver contratos/esquemas oficiais acessíveis; integração Lomadee atual ainda necessita confirmar formato real, correspondência de canal, unidade e estados. Sincronização periódica e conciliação de conflitos ainda incompletas.
+- Refinamento visual e ensaio de navegador móvel/desktop; testes de atualização de migrations, restauração, segurança, desempenho e falhas. Backup recorrente e recuperação operacionais não comprovados.
+- RPA real é código não entregue; depende de modalidade autorizada. Simulador Tkinter não equivale à interação com WhatsApp. Não criar bypass.
 
-## Dependências externas para ativação
-- Cloudflare: conta, subdomínio workers.dev, Worker, D1, Access com MFA e identidade autorizada, rate limiting, quotas e política de custo. Não exigir domínio comprado.
-- Privacidade: controlador, contato, aviso revisado; grupos próprios, convites reais, dois admins, regras e comprovação de permissões.
-- Afiliados: verificar conta, API/escopo/contrato e permissão para coleta, retenção, comparação, IA, links e canal; registrar evidência e configurar somente secrets permitidos. Não assumir API disponível em todos.
-- Operação: confirmar janela, orçamento, custos de IA e limites de publicação; Windows dedicado e teste da modalidade autorizada de transporte.
+## Configurações externas (concentrar no final, salvo bloqueio efetivo)
+1. Conta Cloudflare, Worker/D1 únicos, subdomínio workers.dev, Access/MFA, credenciais protegidas, limites e orçamento. Domínio próprio opcional inicialmente.
+2. Identificação empresarial e contato de privacidade; aviso revisado; convites reais dos grupos próprios, dois admins, segmentos e regras.
+3. Contas e permissões de Shopee, Mercado Livre, Amazon, Magalu e Lomadee; API/escopo, retenção, uso em IA, links, relatórios e WhatsApp. Não assumir API disponível. Lomadee: canal, hosts, unidade e mapeamentos verificados.
+4. Modelo e orçamento de IA, janela operacional e política comercial; confirmar custos e condições de uso.
+5. Instalar e parear agente no PC, testar energia, rede e sessão Windows, comprovar modalidade de transporte permitida; validar operação real somente depois de implementação e autorização.
+6. Aprovar implantação, smoke remoto, backup/restore, privacidade, piloto e métricas reais antes de ativar comercialmente.
 
-## Código que ainda precisa ser concluído
-- Conectores comerciais completos, criação automatizada de links e importação automatizada de relatórios de comissões, conforme schemas e contratos oficiais realmente disponíveis.
-- Transporte WhatsApp real somente quando comprovada modalidade permitida; agente e fila atuais não enviam mensagens.
-- Validação visual final, testes ponta a ponta reais, restauração e métricas operacionais. CI não substitui esses testes.
-
-Não considerar o projeto concluído para operação comercial. Seguir docs/IMPLANTACAO.md e docs/PROVEDORES.md. Não provisionar sem acesso autorizado, não contratar serviço pago e não gravar secrets ou dados reais neste repositório público.
+Não é uma release pronta. Sem gastos ou agendamento de desenvolvimento. Próximas atividades devem partir de ESTADO-ATUAL.md e do HEAD real.
