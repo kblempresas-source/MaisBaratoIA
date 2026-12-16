@@ -6,7 +6,7 @@ import {inviteUrl,inWindow,publicEligible,campaignKey} from '../src/domain.js';
 import worker from '../src/worker.js';
 function fixture(){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');
- for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
+ for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql','0010_review_queue.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
  const prepare=sql=>({bind(...args){return {first:async()=>sqlite.prepare(sql).get(...args)??null,all:async()=>({results:sqlite.prepare(sql).all(...args)}),run:async()=>({meta:{changes:sqlite.prepare(sql).run(...args).changes}})};}});
  const DB={prepare,async batch(stmts){sqlite.exec('BEGIN');try{const out=[];for(const s of stmts)out.push(await s.run());sqlite.exec('COMMIT');return out;}catch(e){sqlite.exec('ROLLBACK');throw e;}}};
  const env={DB,APP_ENV:'dev',ACCESS_AUD:'test-aud',ADMIN_EMAILS:'admin@example.test'};
@@ -39,12 +39,13 @@ test('radar protegido, observações imutáveis, importação simulada e HTML se
 });
 
 import {enqueueSimulation,claimSimulation,finishSimulation,expireSimulation,cancelSimulation} from '../src/outbox.js';
-function queueFixture(){
+function queueFixture(approved=true){
  const f=fixture(),now=new Date('2026-12-16T13:00:00Z');
  f.sqlite.exec("UPDATE settings SET enabled=1; UPDATE communities SET status='active',invite_verified=1,admins_confirmed=1,invite_url='https://chat.whatsapp.com/abcdefghijk123',category_include='Casa',min_score=60 WHERE slug='casa-utilidades'");
  f.sqlite.exec("INSERT INTO listings(id,provider,external_id,variant,title,category,merchant,condition) VALUES('listing','shopee','x','v','Teste','Casa','Loja','new')");
  const stmt=f.sqlite.prepare("INSERT INTO price_observations(id,listing_id,source_ref,observed_at,price_cents,shipping_cents,available,evidence_kind,rating,review_count,seller_rating,benefit_grade,feature_grade,benefit_evidence,feature_evidence) VALUES(?,'listing','fixture',?,?,0,1,'simulation',5,1000,5,25,10,'Teste','Teste')");
  ['2026-12-01','2026-12-08','2026-12-15','2026-12-16'].forEach((d,i)=>stmt.run('o'+i,d+'T12:00:00.000Z',i===3?7000:10000));
+ if(approved)f.sqlite.exec("INSERT INTO editorial_reviews(id,observation_id,group_slug,content,state) VALUES('r-test','o3','casa-utilidades','[SIMULAÇÃO — NÃO ENVIAR] Teste','approved')");
  return {...f,now};
 }
 test('fila simulada: deduplicação, lease exclusivo, confirmação sem efeito externo',async()=>{
@@ -105,4 +106,26 @@ import {launchReady,canonicalOrigin} from '../src/launch.js';
 import {reviewData,saveReview} from '../src/review.js';
 test('lançamento fechado até origem e privacidade, sitemap e favicon',async()=>{const f=fixture();f.env.APP_ENV='production';f.env.PUBLIC_LAUNCH='true';assert.equal(launchReady(f.env),false);assert.equal((await f.call('/sitemap.xml')).status,404);f.env.PUBLIC_ORIGIN='https://example.test';f.env.CONTROLLER_NAME='Empresa Teste';f.env.PRIVACY_CONTACT='privacy@example.test';assert.equal(launchReady(f.env),true);assert.equal(canonicalOrigin('https://evil.test/path'),null);assert.equal((await f.call('/sitemap.xml')).status,200);assert.match(await(await f.call('/')).text(),/rel="canonical"/);assert.equal((await f.call('/favicon.svg')).status,200);});
 test('RBAC read não altera, operador não muda orçamento',async()=>{const f=fixture();f.env.READ_EMAILS='read@example.test';f.env.OPERATOR_EMAILS='operator@example.test';const access=email=>({...f.admin,access:{aud:'test-aud',getIdentity:async()=>({email})}});const read=access('read@example.test'),op=access('operator@example.test');assert.equal((await f.call('/admin',{},read)).status,200);assert.equal((await f.post('/admin/campaigns/new',{},read)).status,403);assert.equal((await f.post('/admin/settings',{},op)).status,403);assert.equal((await f.post('/admin/campaigns/new',{version:'0',slug:'op-campaign',name:'Campanha operador',source:'organic',medium:'social'},op)).status,303);});
-test('editorial simulado exige evidência e não envia',async()=>{const f=queueFixture();const d=await reviewData(f.env.DB,'o3',f.now);assert.ok(d);const base={observation:'o3',community:'casa-utilidades',version:'0',state:'approved',content:d.draft};await assert.rejects(saveReview(f.env.DB,new URLSearchParams(base),'admin',f.now));assert.equal(await saveReview(f.env.DB,new URLSearchParams({...base,attested:'on'}),'admin',f.now),true);assert.match(f.sqlite.prepare('SELECT content FROM editorial_reviews').get().content,/SIMULAÇÃO/);assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM publication_jobs').get().n,0);});
+test('editorial simulado exige evidência e não envia',async()=>{const f=queueFixture(false);const d=await reviewData(f.env.DB,'o3',f.now);assert.ok(d);const base={observation:'o3',community:'casa-utilidades',version:'0',state:'approved',content:d.draft};await assert.rejects(saveReview(f.env.DB,new URLSearchParams(base),'admin',f.now));assert.equal(await saveReview(f.env.DB,new URLSearchParams({...base,attested:'on'}),'admin',f.now),true);assert.match(f.sqlite.prepare('SELECT content FROM editorial_reviews').get().content,/SIMULAÇÃO/);assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM publication_jobs').get().n,0);});
+
+import {queueApprovedSimulation} from '../src/outbox.js';
+test('ciclo completo: revisão, fila, pareamento, claim e confirmação por API',async()=>{
+ const f=queueFixture(false),db=f.env.DB,d=await reviewData(db,'o3',f.now);
+ await assert.rejects(enqueueSimulation(db,'o3','casa-utilidades','dev',f.now));
+ assert.equal(await saveReview(db,new URLSearchParams({observation:'o3',community:'casa-utilidades',version:'0',state:'approved',content:d.draft,attested:'on'}),'admin',f.now),true);
+ assert.deepEqual(await queueApprovedSimulation(db,'dev',f.now),{queued:1,skipped:0});assert.deepEqual(await queueApprovedSimulation(db,'dev',f.now),{queued:0,skipped:0});
+ const p=await createPairing(db,'PC teste','admin',f.now),device=await pairDevice(db,p.code,f.now);
+ const send=(path,data)=>deviceAPI(new Request('https://example.test'+path,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+device.token},body:JSON.stringify(data)}),f.env,path,f.now);
+ const heartbeat=await(await send('/api/devices/heartbeat',{version:'0.10.0'})).json();assert.equal(heartbeat.enabled,true);
+ const {job}=await(await send('/api/devices/claim',{})).json();assert.ok(job);assert.equal(job.payload,f.sqlite.prepare('SELECT content FROM editorial_reviews').get().content);
+ assert.equal((await send('/api/devices/finish',{id:job.id,lease_token:job.lease_token,result:'simulated'})).status,200);
+ assert.equal(f.sqlite.prepare('SELECT status FROM publication_jobs').get().status,'confirmed');
+ assert.equal((await send('/api/devices/finish',{id:job.id,lease_token:job.lease_token,result:'simulated'})).status,409);
+});
+test('revogação editorial cancela fila e impede confirmação após lease',async()=>{
+ const f=queueFixture();await enqueueSimulation(f.env.DB,'o3','casa-utilidades','dev',f.now);f.sqlite.exec("UPDATE editorial_reviews SET state='rejected',version=version+1");
+ assert.equal(await claimSimulation(f.env.DB,'dev',f.now),null);assert.equal(f.sqlite.prepare('SELECT status FROM publication_jobs').get().status,'cancelled');
+ const b=queueFixture();await enqueueSimulation(b.env.DB,'o3','casa-utilidades','dev',b.now);const job=await claimSimulation(b.env.DB,'dev',b.now);
+ b.sqlite.exec("UPDATE editorial_reviews SET state='rejected',version=version+1");assert.equal(await finishSimulation(b.env.DB,job,'dev',b.now),false);
+ assert.equal((await queueApprovedSimulation(b.env.DB,'production',b.now)).queued,0);
+});
