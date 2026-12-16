@@ -47,3 +47,8 @@ O titular decidiu não manter ambiente Cloudflare de homologação separado. Est
 
 ## 0.9.0 — revisão editorial, acesso e lançamento
 - Smoke corrigido em 49e03afc56936ea8aeea24fde0f26e1d7492559c: CI run 49829015090 aprovado. Adicionados papéis admin/operator/read, revisão por comunidade e validações de aprovação, regras de retenção para histórico consultado, origem canônica, sitemap, favicon e bloqueio de CTA até privacidade configurada, verificador de backup SQL local. CI final a conferir. Ainda não há ambiente Cloudflare real, credenciais, API validada com conta, transporte real nem vendas; não chamar release de pronta para produção.
+
+## Checkpoint verificado — 0.9.0
+- Commit de código c8c7cbf74f7139b6ba18c4d2a7db9e845013a5a7, CI 49829727777 concluído com sucesso: foundation 33/33 Node, 5 casos Python (1 específico de Windows ignorado no Linux), Windows 5/5, runtime Wrangler local com nove migrations e smoke aprovado. https://github.com/kblempresas-source/MaisBaratoIA/actions/runs/49829727777
+- Versões 0.4.0 a 0.9.0 implementadas nesta execução, PR #1 segue draft. Não confundir cobertura local/CI com implantação real. Nenhuma infraestrutura contratada, conta acessada ou mensagem enviada; repositório permanece público.
+- Limitações de implementação: conectores de coleta e comissões dos demais programas ainda não completos, geração de links por API não entregue, RPA real não entregue, IA limitada a rascunho baseado em evidências, indicadores reais não medidos. Não tratar essas lacunas como mera configuração. As validações externas exigem contratos/esquemas autorizados, contas e ambiente do titular. Próximo trabalho deve partir deste checkpoint, sem repetir o que já passou no CI. Não criar agendamento de desenvolvimento.
