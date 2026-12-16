@@ -37,7 +37,7 @@ export async function expireSimulation(db,now=new Date()){
  await run(db,"UPDATE publication_jobs SET status='uncertain',updated_at=? WHERE status='leased' AND lease_until<=?",at,at);
  await run(db,"UPDATE publication_jobs SET status='expired',updated_at=? WHERE status='queued' AND expires_at<=?",at,at);
 }
-export async function claimSimulation(db,env,now=new Date()){
+export async function claimSimulation(db,env,now=new Date(),deviceId=null){
  if(!safeEnv(env))return null;
  const at=iso(now);await expireSimulation(db,now);
  const s=await first(db,'SELECT * FROM settings WHERE id=1');if(!inWindow(s,now))return null;
@@ -46,25 +46,27 @@ export async function claimSimulation(db,env,now=new Date()){
   if(j.community_version!==j.current_version||j.settings_version!==s.version||!publicEligible({...j,status:j.group_status})){await run(db,"UPDATE publication_jobs SET status='cancelled',updated_at=? WHERE id=? AND status='queued'",at,j.id);continue;}
   const rule={enabled:1,days_mask:j.days_mask??s.days_mask,start_minute:j.start_minute??s.start_minute,end_minute:j.end_minute??s.end_minute};if(!inWindow(rule,now))continue;
   const token=crypto.randomUUID(),leaseUntil=iso(new Date(now.getTime()+120000));
-  const stmt=db.prepare(`UPDATE publication_jobs SET status='leased',lease_token=?,lease_until=?,attempts=attempts+1,updated_at=? WHERE id=? AND status='queued' AND expires_at>?
+  const stmt=db.prepare(`UPDATE publication_jobs SET status='leased',lease_token=?,lease_until=?,lease_device=?,attempts=attempts+1,updated_at=? WHERE id=? AND status='queued' AND expires_at>?
+  AND (? IS NULL OR EXISTS(SELECT 1 FROM devices WHERE id=? AND state='active'))
   AND EXISTS(SELECT 1 FROM settings WHERE id=1 AND enabled=1 AND version=?)
   AND EXISTS(SELECT 1 FROM communities WHERE slug=? AND status='active' AND invite_verified=1 AND admins_confirmed=1 AND version=?)
   AND NOT EXISTS(SELECT 1 FROM publication_jobs x WHERE x.community_slug=? AND (x.status IN('leased','uncertain') OR (x.status='confirmed' AND x.confirmed_at>?)))
-  AND NOT EXISTS(SELECT 1 FROM price_observations n JOIN price_observations o ON o.id=? WHERE n.listing_id=o.listing_id AND n.evidence_kind=o.evidence_kind AND n.observed_at>o.observed_at)`).bind(token,leaseUntil,at,j.id,at,s.version,j.community_slug,j.community_version,j.community_slug,iso(new Date(now.getTime()-j.interval_minutes*60000)),j.observation_id);
+  AND NOT EXISTS(SELECT 1 FROM price_observations n JOIN price_observations o ON o.id=? WHERE n.listing_id=o.listing_id AND n.evidence_kind=o.evidence_kind AND n.observed_at>o.observed_at)`).bind(token,leaseUntil,deviceId,at,j.id,at,deviceId,deviceId,s.version,j.community_slug,j.community_version,j.community_slug,iso(new Date(now.getTime()-j.interval_minutes*60000)),j.observation_id);
   const r=await db.batch([stmt,event(db,j.id,'leased',at)]);
   if(r[0].meta.changes===1)return {id:j.id,lease_token:token,lease_until:leaseUntil,transport:'simulation',payload:j.payload};
  }
  return null;
 }
-export async function finishSimulation(db,{id,lease_token},env,now=new Date()){
+export async function finishSimulation(db,{id,lease_token},env,now=new Date(),deviceId=null){
  if(!safeEnv(env))return false;
  const at=iso(now),s=await first(db,'SELECT * FROM settings WHERE id=1');
  const j=await first(db,"SELECT j.*,g.status group_status,g.invite_url,g.invite_verified,g.admins_confirmed,g.version current_version,g.days_mask,g.start_minute,g.end_minute FROM publication_jobs j JOIN communities g ON g.slug=j.community_slug WHERE j.id=?",id);
  if(!j||!s||!inWindow(s,now)||!publicEligible({...j,status:j.group_status})||!inWindow({enabled:1,days_mask:j.days_mask??s.days_mask,start_minute:j.start_minute??s.start_minute,end_minute:j.end_minute??s.end_minute},now))return false;
- const stmt=db.prepare(`UPDATE publication_jobs SET status='confirmed',confirmed_at=?,updated_at=?,lease_token=NULL,lease_until=NULL WHERE id=? AND status='leased' AND transport='simulation' AND lease_token=? AND lease_until>? AND expires_at>?
+ const stmt=db.prepare(`UPDATE publication_jobs SET status='confirmed',confirmed_at=?,updated_at=?,lease_token=NULL,lease_until=NULL WHERE id=? AND status='leased' AND transport='simulation' AND lease_token=? AND lease_until>? AND expires_at>? AND lease_device IS ?
+ AND (? IS NULL OR EXISTS(SELECT 1 FROM devices WHERE id=? AND state='active'))
  AND EXISTS(SELECT 1 FROM settings WHERE id=1 AND enabled=1 AND version=publication_jobs.settings_version)
  AND EXISTS(SELECT 1 FROM communities WHERE slug=publication_jobs.community_slug AND status='active' AND invite_verified=1 AND admins_confirmed=1 AND version=publication_jobs.community_version)
- AND NOT EXISTS(SELECT 1 FROM price_observations n JOIN price_observations o ON o.id=publication_jobs.observation_id WHERE n.listing_id=o.listing_id AND n.evidence_kind=o.evidence_kind AND n.observed_at>o.observed_at)`).bind(at,at,id,lease_token,at,at);
+ AND NOT EXISTS(SELECT 1 FROM price_observations n JOIN price_observations o ON o.id=publication_jobs.observation_id WHERE n.listing_id=o.listing_id AND n.evidence_kind=o.evidence_kind AND n.observed_at>o.observed_at)`).bind(at,at,id,lease_token,at,at,deviceId,deviceId,deviceId);
  const r=await db.batch([stmt,event(db,id,'confirmed_simulated',at,'Nenhuma mensagem externa enviada')]);return r[0].meta.changes===1;
 }
 export async function cancelSimulation(db,id,env,now=new Date()){

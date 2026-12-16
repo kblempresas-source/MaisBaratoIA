@@ -32,3 +32,6 @@ O titular decidiu não manter ambiente Cloudflare de homologação separado. Est
 
 ## 0.4.0 — financeiro, crescimento e controles comerciais
 - CI da revisão documental v1.2.3 run 49826412244 concluído com sucesso. Adicionados registros de comissão por eventos de estado, despesas e saldo, demanda manual, calendário, política por provedor, base de revisão editorial e reserva de orçamento IA. Sem API externa, sem faturamento real automatizado; reservas são internas, não teto de fatura. Revisão editorial ainda sem interface própria. CI da entrega a verificar. Próximo: agente simulado, API de dispositivo, adaptadores de importação e checklist de deploy único.
+
+## 0.5.0 — API de dispositivo e agente local
+- Pareamento aleatório de uso único e expiração, credenciais armazenadas como hash, heartbeat, revogação/pausa, lease vinculada a dispositivo, endpoints com limite de corpo e transporte exclusivamente simulado. Agente Python padrão, teste unitário, bloqueio de redirecionamento e HTTP não local. Não controla WhatsApp, não executa RPA real, não persiste credencial e não inicia com Windows ainda. CI desta revisão a conferir.
