@@ -1,5 +1,6 @@
 import {inWindow,integer,textField} from './domain.js';
 import {verifiedHostUrl} from './providers.js';
+import {reconcileLomadee,statusRules} from './reconcile.js';
 const first=(db,s,...p)=>db.prepare(s).bind(...p).first();
 const all=async(db,s,...p)=>(await db.prepare(s).bind(...p).all()).results;
 const run=(db,s,...p)=>db.prepare(s).bind(...p).run();
@@ -87,10 +88,13 @@ export async function syncLomadeeOrders(env,f,actor,now=new Date(),fetcher=fetch
   if(result.rows.some(x=>x.day<from||x.day>to))throw Error('Data inválida');
   const stmts=result.rows.map(x=>db.prepare("INSERT INTO lomadee_order_snapshots(order_key,organization_id,order_status,commission_status,value_raw,commission_raw,unit,order_date,fetched_at) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(order_key) DO UPDATE SET order_status=excluded.order_status,commission_status=excluded.commission_status,value_raw=excluded.value_raw,commission_raw=excluded.commission_raw,unit=excluded.unit,order_date=excluded.order_date,fetched_at=excluded.fetched_at WHERE excluded.fetched_at>=lomadee_order_snapshots.fetched_at").bind(x.org+':'+x.id,x.org,x.status,x.commissionStatus,x.value,x.commission,x.unit,x.day,at));
   await db.batch([...stmts,db.prepare('INSERT INTO audit_log(id,actor,action,entity) VALUES(?,?,?,?)').bind(crypto.randomUUID(),actor,'lomadee.orders.sync',id)]);
-  await end(db,id,'done',result.rows.length);return {count:result.rows.length,totalPages:result.totalPages,page};
+  await end(db,id,'done',result.rows.length);
+  const summary={count:result.rows.length,totalPages:result.totalPages,page};
+  if(env.LOMADEE_RECONCILE_ENABLED==='true'&&result.rows.length){try{summary.reconciliation=await reconcileLomadee(env,result.rows.map(x=>x.org+':'+x.id),actor,now);}catch{summary.reconciliation={error:'reconciliation_failed'};}}
+  return summary;
  }catch{await end(db,id,'failed');throw Error('Falha Lomadee; nenhum recebimento inferido');}
 }
 export async function lomadeeData(db){
  const p=await first(db,"SELECT * FROM provider_policies WHERE provider='lomadee'");
- return {links:p?.links&&p?.channel_allowed?await all(db,'SELECT observation_id,state,short_url FROM lomadee_link_requests ORDER BY created_at DESC LIMIT 50'):[],orders:p?.reports?await all(db,'SELECT order_key,order_status,commission_status,value_raw,commission_raw,unit,order_date FROM lomadee_order_snapshots ORDER BY order_date DESC,order_key LIMIT 100'):[],runs:await all(db,'SELECT operation,started_at,state,count FROM lomadee_api_runs ORDER BY started_at DESC LIMIT 20')};
+ return {rules:p?.reports?await statusRules(db):[],links:p?.links&&p?.channel_allowed?await all(db,'SELECT observation_id,state,short_url FROM lomadee_link_requests ORDER BY created_at DESC LIMIT 50'):[],orders:p?.reports?await all(db,'SELECT order_key,organization_id,order_status,commission_status,value_raw,commission_raw,unit,order_date FROM lomadee_order_snapshots ORDER BY order_date DESC,order_key LIMIT 100'):[],runs:await all(db,'SELECT operation,started_at,state,count FROM lomadee_api_runs ORDER BY started_at DESC LIMIT 20')};
 }

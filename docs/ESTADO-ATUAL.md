@@ -67,3 +67,6 @@ O titular decidiu não manter ambiente Cloudflare de homologação separado. Est
 
 ## 0.14.0 — simulador gráfico local do agente
 - CI 0.13.0 run 49832921386 concluído com sucesso. Agente GUI Tkinter com modo demo offline e modo conectado local via DPAPI, validação estrita de destino e conteúdo na janela própria, lease, pausa local e integração com a confirmação simulada. API inclui slug de comunidade, sem convite ou credencial. Script de inicialização opcional gráfica e testes de divergência, expiração e janela própria Windows. CI desta versão a conferir. Não controla aplicativos de terceiros, nem implementa RPA real; envio comercial continua bloqueado. Sem deploy ou custos.
+
+## 0.15.0 — conciliação Lomadee
+- CI 0.14.0 run 49834220506 aprovado integralmente. Regras explícitas por marca, estados exatos e unidade comprovada; conciliação após consulta ou manual de snapshot, opt-in desligado por padrão; eventos financeiros idempotentes, conflitos preservados, sem inferir recebimento. Migration 0013. CI 0.15.0 a verificar. Nenhuma chamada externa, implantação ou gasto realizado.

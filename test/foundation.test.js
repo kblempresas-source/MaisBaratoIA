@@ -6,7 +6,7 @@ import {inviteUrl,inWindow,publicEligible,campaignKey} from '../src/domain.js';
 import worker from '../src/worker.js';
 function fixture(){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');
- for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql','0010_review_queue.sql','0011_commercial_priority.sql','0012_lomadee_api.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
+ for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql','0010_review_queue.sql','0011_commercial_priority.sql','0012_lomadee_api.sql','0013_lomadee_reconciliation.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
  const prepare=sql=>({bind(...args){return {first:async()=>sqlite.prepare(sql).get(...args)??null,all:async()=>({results:sqlite.prepare(sql).all(...args)}),run:async()=>({meta:{changes:sqlite.prepare(sql).run(...args).changes}})};}});
  const DB={prepare,async batch(stmts){sqlite.exec('BEGIN');try{const out=[];for(const s of stmts)out.push(await s.run());sqlite.exec('COMMIT');return out;}catch(e){sqlite.exec('ROLLBACK');throw e;}}};
  const env={DB,APP_ENV:'dev',ACCESS_AUD:'test-aud',ADMIN_EMAILS:'admin@example.test'};
@@ -180,3 +180,28 @@ test('Lomadee pedido: snapshot idempotente, sem inferir recebimento',async()=>{
  assert.equal((await f.call('/admin/lomadee')).status,403);assert.equal((await f.call('/admin/lomadee',{},f.admin)).status,200);
 });
 test('link incerto não repete POST após resposta ambígua',async()=>{const f=lomadeeFixture(),form=new URLSearchParams({observation:'lom-o',organization:'org',destination:'https://store.example/p',attested:'on'});let count=0;const fake=async(url)=>{count++;return url.endsWith('/channels')?Response.json({data:[{id:'channel',active:true}]}):Response.json([]);};await assert.rejects(generateLomadeeLink(f.env,form,'admin',f.now,fake));assert.equal((await generateLomadeeLink(f.env,form,'admin',f.now,fake)).state,'uncertain');assert.equal(count,2);});
+
+import {cents,saveStatusRule,reconcileLomadee} from '../src/reconcile.js';
+test('Lomadee: conciliação opt-in, regra exata por marca, valores e deduplicação',async()=>{
+ const f=lomadeeFixture(),db=f.env.DB,form=new URLSearchParams({organization:'org',order_status:'ok',commission_status:'ok',target_state:'approved',unit:'brl',evidence:'Documentação sintética',attested:'on',version:'0'});
+ f.sqlite.exec("INSERT INTO lomadee_order_snapshots(order_key,organization_id,order_status,commission_status,value_raw,commission_raw,unit,order_date,fetched_at) VALUES('org:o','org','ok','ok','100.20','5.01','brl','2026-12-15','2026-12-16T13:00:00.000Z')");
+ await assert.rejects(reconcileLomadee(f.env,['org:o'],'admin',f.now));
+ f.env.LOMADEE_RECONCILE_ENABLED='true';
+ assert.equal((await reconcileLomadee(f.env,['org:o'],'admin',f.now)).skipped,1);
+ await assert.rejects(saveStatusRule(db,new URLSearchParams({...Object.fromEntries(form),target_state:'received'}),'admin',f.now));
+ assert.equal(await saveStatusRule(db,form,'admin',f.now),true);
+ assert.equal((await reconcileLomadee(f.env,['org:o'],'admin',f.now)).imported,1);
+ const row=f.sqlite.prepare('SELECT * FROM commission_events').get();assert.equal(row.amount_cents,501);assert.equal(row.order_cents,10020);assert.equal(row.state,'approved');assert.equal(row.occurred_at,'2026-12-16');
+ assert.equal((await reconcileLomadee(f.env,['org:o'],'admin',f.now)).duplicates,1);
+ f.sqlite.exec("UPDATE lomadee_order_snapshots SET commission_raw='6.00'");assert.equal((await reconcileLomadee(f.env,['org:o'],'admin',f.now)).conflicts,1);
+ f.sqlite.exec("UPDATE lomadee_order_snapshots SET unit='unknown'");assert.equal((await reconcileLomadee(f.env,['org:o'],'admin',f.now)).skipped,1);
+ assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM commission_events').get().n,1);assert.equal(cents('0.01','brl'),1);assert.throws(()=>cents('2.01','cents'));
+});
+test('Lomadee sync reconcilia somente regra habilitada, sem receber automaticamente',async()=>{
+ const f=lomadeeFixture();Object.assign(f.env,{LOMADEE_RECONCILE_ENABLED:'true',LOMADEE_ORDER_UNIT:'cents'});
+ await saveStatusRule(f.env.DB,new URLSearchParams({organization:'org',order_status:'ok',commission_status:'ok',target_state:'approved',unit:'cents',evidence:'Documentação sintética',attested:'on',version:'0'}),'admin',f.now);
+ const fake=async()=>Response.json({data:[{data:{id:'o2',organizationId:'org',status:'ok',commissionStatus:'ok',createdAt:'2026-12-15T12:00:00Z',value:1000,commission:50}}],meta:{page:1,totalPages:1}});
+ const r=await syncLomadeeOrders(f.env,new URLSearchParams({from:'2026-12-01',to:'2026-12-16',page:'1'}),'admin',f.now,fake);
+ assert.equal(r.reconciliation.imported,1);assert.equal(f.sqlite.prepare('SELECT state FROM commission_events').get().state,'approved');
+ assert.equal((await f.call('/admin/lomadee',{},f.admin)).status,200);
+});
