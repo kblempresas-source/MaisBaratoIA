@@ -8,3 +8,8 @@
 - Decisões vinculantes v1.2.2: WhatsApp único canal, PC Windows dedicado, dois admins, stack RPA candidata Python/Pywinauto/PyAutoGUI; envio real condicionado à modalidade permitida, simulador default, fallback assistido opcional. Shopee, Mercado Livre, Amazon, Magalu e Lomadee; integração gradual. Divulgação externa manual via landing.
 - Próximo passo: conferir CI, concluir gates de A e configurar homologação isolada. Credenciais, convite real, domínio, horário definitivo e permissões Cloudflare são dependências externas; continuar tarefas independentes.
 - Sem alteração da visibilidade nem contratação. Nenhuma receita ou venda medida.
+
+## Ciclo de continuidade autorizado
+- Titular autorizou execução iterativa sem interrupções para tarefas independentes: ler checkpoint e CI → implementar → testar → revisar → corrigir → registrar evidências → repetir. Consolidar solicitações de credenciais e definições no final; não declarar integração/teste real sem evidência.
+- Primeiro CI: run 49821932810, commit 891c0c7839e81618f916913e7eecf8d6f4c718ae, 7/7 testes aprovados (SQLite adaptado, sem runtime Cloudflare).
+- Entrega A 0.1.1: gestão de campanhas, URLs institucionais, atribuição por códigos ativos, regras adicionais por comunidade e proteção de escrita de analytics em produção. CI desta revisão ainda deve ser consultado. Próximos ciclos: fechar gates independentes de A, criar motor B com importações autorizadas/simuladas e testes, C com agente e simulador, preparar D/runbooks e E/indicadores. Não provisionar, enviar ou gastar sem configuração e autorização; não alterar visibilidade.

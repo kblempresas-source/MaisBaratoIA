@@ -1,4 +1,4 @@
-import {campaignKey,validSlug,publicEligible,inviteUrl,communityInput,settingsInput,integer,textField,localParts} from './domain.js';
+import {campaignKey,campaignInput,validSlug,publicEligible,inviteUrl,communityInput,settingsInput,integer,textField,localParts} from './domain.js';
 import {page,landing,adminPage} from './views.js';
 const headers={'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",'x-content-type-options':'nosniff','referrer-policy':'no-referrer','permissions-policy':'camera=(), microphone=(), geolocation=()'};
 const html=(body,status=200,extra={})=>new Response(body,{status,headers:{...headers,...extra}});
@@ -30,12 +30,22 @@ async function mutate(db,table,keyColumn,key,version,values,actor,action){
  const cols=Object.keys(values);const sql='UPDATE '+table+' SET '+cols.map(k=>k+'=?').join(',')+",version=version+1,updated_at=datetime('now') WHERE "+keyColumn+'=? AND version=?';
  const r=await db.batch([db.prepare(sql).bind(...Object.values(values),key,version),audit(db,actor,action,String(key))]);return r[0].meta.changes===1;
 }
+async function recordAllowed(req,env){
+ // Do not retain IP addresses. If the production limiter is missing, disable analytics writes, not navigation.
+ if(!env.ANALYTICS_LIMIT)return env.APP_ENV!=='production';
+ try {const ip=req.headers.get('CF-Connecting-IP');if(!ip)return false;return (await env.ANALYTICS_LIMIT.limit({key:ip})).success===true;}catch{return false;}
+}
+async function recordCampaign(db,key){
+ if(!key)return '';
+ const row=await first(db,"SELECT slug FROM campaigns WHERE slug=? AND status='active'",key);
+ return row?.slug??'';
+}
 async function admin(req,env,ctx,url){
  const actor=await adminIdentity(env,ctx);if(!actor)return error('Acesso administrativo restrito.',403);
  const db=env.DB,p=url.pathname;
  if(req.method==='GET'&&p==='/admin'){
-  const [groups,providers,s,metrics,audits]=await Promise.all([all(db,'SELECT * FROM communities ORDER BY sort_order,slug'),all(db,'SELECT * FROM providers ORDER BY slug'),first(db,'SELECT * FROM settings WHERE id=1'),all(db,"SELECT event,SUM(count) n FROM analytics_daily WHERE day>=date('now','-29 days') GROUP BY event"),all(db,'SELECT action,entity,created_at FROM audit_log ORDER BY created_at DESC LIMIT 20')]);
-  return html(adminPage(groups,providers,s,{views:metrics.find(x=>x.event==='landing_view')?.n??0,clicks:metrics.find(x=>x.event==='community_click')?.n??0},audits,url.searchParams.has('saved')?'Alteração salva.':''),200,{'x-robots-tag':'noindex, nofollow'});
+  const [groups,providers,s,metrics,audits,campaigns]=await Promise.all([all(db,'SELECT * FROM communities ORDER BY sort_order,slug'),all(db,'SELECT * FROM providers ORDER BY slug'),first(db,'SELECT * FROM settings WHERE id=1'),all(db,"SELECT event,SUM(count) n FROM analytics_daily WHERE day>=date('now','-29 days') GROUP BY event"),all(db,'SELECT action,entity,created_at FROM audit_log ORDER BY created_at DESC LIMIT 20'),all(db,"SELECT c.*,COALESCE(SUM(CASE WHEN a.event='landing_view' THEN a.count ELSE 0 END),0) views,COALESCE(SUM(CASE WHEN a.event='community_click' THEN a.count ELSE 0 END),0) clicks FROM campaigns c LEFT JOIN analytics_daily a ON a.campaign=c.slug AND a.day>=date('now','-29 days') GROUP BY c.slug ORDER BY c.created_at DESC")]);
+  return html(adminPage(groups,providers,s,{views:metrics.find(x=>x.event==='landing_view')?.n??0,clicks:metrics.find(x=>x.event==='community_click')?.n??0},audits,url.searchParams.has('saved')?'Alteração salva.':'',campaigns,url.origin),200,{'x-robots-tag':'noindex, nofollow'});
  }
  if(req.method!=='POST')return error('Página não encontrada.',404);
  let f;try{f=await form(req);}catch{return error('Solicitação inválida.',400);}
@@ -55,6 +65,14 @@ async function admin(req,env,ctx,url){
     const prev=await first(db,'SELECT * FROM communities WHERE slug=?',slug);if(!prev)return error('Comunidade inexistente.',404);
     const v=communityInput(f,prev);delete v.slug;if(!await mutate(db,'communities','slug',slug,version,v,actor,'community.update'))return error('Registro mudou. Reabra o painel.',409);
    }
+  }else if(p==='/admin/campaigns/new'){
+   const v=campaignInput(f),keys=Object.keys(v);
+   const r=await db.batch([db.prepare('INSERT OR IGNORE INTO campaigns('+keys.join(',')+') VALUES('+keys.map(()=>'?').join(',')+')').bind(...Object.values(v)),audit(db,actor,'campaign.create',v.slug)]);
+   if(r[0].meta.changes!==1)return error('Campanha já existe.',409);
+  }else if(p.startsWith('/admin/campaigns/')){
+   const slug=p.slice('/admin/campaigns/'.length),status=f.get('status');
+   if(!validSlug(slug)||!['active','paused','archived'].includes(status))return error('Campanha inválida.');
+   if(!await mutate(db,'campaigns','slug',slug,version,{status},actor,'campaign.update'))return error('Campanha inexistente ou alterada.',409);
   }else if(p.startsWith('/admin/providers/')){
    const slug=p.slice('/admin/providers/'.length),status=f.get('status');
    if(!validSlug(slug)||!['pending','review','paused'].includes(status))return error('Provedor inválido.');
@@ -73,9 +91,9 @@ export default {
    if(p==='/privacidade'&&req.method==='GET')return html(page('Privacidade — MaisBarato IA','<h1>Privacidade e transparência</h1><div class="card"><p>Não exigimos cadastro para escolher uma comunidade. Nesta versão, registramos contagens agregadas de visitas e cliques por dia e código de campanha, sem coletar números de telefone ou conteúdo das conversas.</p><p>Ao entrar em um grupo, você será direcionado ao WhatsApp e estará sujeito às suas regras e políticas. Podemos receber comissões de afiliados; não realizamos o checkout.</p><p>Esta é a política preliminar de desenvolvimento. A identificação do responsável e seu canal de privacidade serão confirmados antes do lançamento público.</p></div>',{noindex:true}));
    if(p==='/admin'||p.startsWith('/admin/'))return await admin(req,env,ctx,url);
    if(p==='/'&&req.method==='GET'){
-    const campaign=campaignKey(url.searchParams.get('utm_campaign')||url.searchParams.get('ref'));
+    const campaign=await recordCampaign(env.DB,campaignKey(url.searchParams.get('utm_campaign')||url.searchParams.get('ref')));
     const groups=(await all(env.DB,"SELECT slug,name,kind,description,icon,status,invite_url,invite_verified,admins_confirmed FROM communities WHERE status='active' AND invite_verified=1 AND admins_confirmed=1 ORDER BY featured DESC,sort_order,slug")).filter(publicEligible);
-    if(!/bot|crawler|spider|preview/i.test(req.headers.get('user-agent')||'')&&!req.headers.get('purpose')&&!url.searchParams.has('q'))background(ctx,event(env.DB,'landing_view','',campaign));
+    if(!/bot|crawler|spider|preview/i.test(req.headers.get('user-agent')||'')&&!req.headers.get('purpose')&&!url.searchParams.has('q')&&await recordAllowed(req,env))background(ctx,event(env.DB,'landing_view','',campaign));
     return html(landing(groups,campaign,(url.searchParams.get('q')||'').slice(0,80),env.APP_ENV!=='production'));
    }
    if(p.startsWith('/entrar/')&&req.method==='POST'){
@@ -83,7 +101,7 @@ export default {
     let f;try{f=await form(req);}catch{return error('Solicitação inválida.');}
     const g=await first(env.DB,'SELECT * FROM communities WHERE slug=?',slug);
     if(!g||!publicEligible(g))return error('Esta comunidade está indisponível no momento.',404);
-    background(ctx,event(env.DB,'community_click',slug,campaignKey(f.get('campaign'))));
+    if(await recordAllowed(req,env))background(ctx,event(env.DB,'community_click',slug,await recordCampaign(env.DB,campaignKey(f.get('campaign')))));
     return redirect(inviteUrl(g.invite_url));
    }
    return error('Página não encontrada.',404);

@@ -8,4 +8,5 @@
   "vars": {"APP_ENV":"dev","ACCESS_AUD":"","ADMIN_EMAILS":""},
   "d1_databases": [{"binding":"DB","database_name":"maisbarato-ia-dev","database_id":"00000000-0000-4000-8000-000000000001","migrations_dir":"migrations"}]
   // Sem cron, serviços pagos, URLs públicas ou credenciais por default.
+  // Em homolog/produção configurar binding ANALYTICS_LIMIT (rate limiting) com namespace distinto.
 }
