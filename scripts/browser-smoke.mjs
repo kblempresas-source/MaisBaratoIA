@@ -22,6 +22,7 @@ export async function browserSmoke(origin,authenticated){
    };
    await check('/');
    if(authenticated){
+    await check('/admin/login');await page.locator('[name=password]').fill('fixture-password-only');await page.getByRole('button',{name:'Entrar',exact:true}).click();await page.waitForURL(origin+'/admin');
     for(const path of ['/admin','/admin/radar','/admin/commercial','/admin/setup','/admin/devices','/admin/integrations','/admin/pipeline','/admin/lomadee','/admin/queue'])await check(path);
     if(width===360){
      await page.goto(origin+'/admin');
@@ -34,8 +35,9 @@ export async function browserSmoke(origin,authenticated){
      await form.getByRole('button').click();
      await page.waitForURL(origin+'/admin?saved=1');
      await check('/');
+     // Test the local 303 and exact Location without letting Chromium follow an external redirect.
+     await page.route(origin+'/entrar/tecnologia',async route=>{const r=await route.fetch({maxRedirects:0});assert.equal(r.status(),303);assert.equal(r.headers().location,'https://chat.whatsapp.com/fixture-only-1234');await route.fulfill({status:200,contentType:'text/html',body:'<h1>Convite sintético interceptado</h1>'});});
      await page.locator('form[action="/entrar/tecnologia"] button').click();
-     await page.waitForURL('https://chat.whatsapp.com/fixture-only-1234');
      assert.equal(await page.locator('h1').innerText(),'Convite sintético interceptado');
     }
    }

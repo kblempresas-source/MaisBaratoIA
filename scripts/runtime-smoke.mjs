@@ -21,8 +21,8 @@ async function server(config,authenticated){
   for(let i=0;i<90;i++){try{const r=await fetch(origin+'/health',{signal:AbortSignal.timeout(1500)});if(r.ok){healthy=true;break;}}catch{}await new Promise(r=>setTimeout(r,1000));}
   assert.ok(healthy,'Worker health');
   assert.equal((await fetch(origin+'/')).status,200);
-  assert.equal((await fetch(origin+'/admin')).status,authenticated?200:403);
-  if(authenticated){assert.equal((await fetch(origin+'/admin/commercial')).status,200);assert.equal((await fetch(origin+'/admin/devices')).status,200);assert.equal((await fetch(origin+'/admin/integrations')).status,200);}
+  assert.equal((await fetch(origin+'/admin',{redirect:'manual'})).status,303);
+  if(authenticated){const auth=await fetch(origin+'/admin/login',{method:'POST',headers:{origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({username:'admin',password:'fixture-password-only'}),redirect:'manual'});assert.equal(auth.status,303);const cookie=auth.headers.get('set-cookie').split(';')[0];for(const path of ['/admin','/admin/commercial','/admin/devices','/admin/integrations'])assert.equal((await fetch(origin+path,{headers:{cookie},redirect:'manual'})).status,200);}
   assert.equal((await fetch(origin+'/api/devices/claim',{method:'POST',headers:{'content-type':'application/json'},body:'{}'})).status,401);
   if(process.env.MB_BROWSER_SMOKE==='1'){const {browserSmoke}=await import('./browser-smoke.mjs');await browserSmoke(origin,authenticated);}
  }finally{if(c){try{if(process.platform==='win32')c.kill('SIGTERM');else process.kill(-c.pid,'SIGTERM');}catch{}await new Promise(r=>{if(c.exitCode!==null)r();else{c.once('exit',r);setTimeout(r,3000).unref();}});}rmSync(cfg,{force:true});}
@@ -32,6 +32,6 @@ try{
  await done(child(['d1','migrations','apply','DB','--local','--config',cfg,'--persist-to',temp]));
  rmSync(cfg,{force:true});
  await server(base,false);
- await server({...base,vars:{...base.vars,ACCESS_AUD:'smoke-aud',ADMIN_EMAILS:'admin@example.test'},access:{dev:{aud:'smoke-aud',identity:{email:'admin@example.test'}}}},true);
- console.log('Runtime local: migrações, landing, Access e rotas administrativas aprovados.');
+ await server({...base,vars:{...base.vars,AUTH_MODE:'password',ADMIN_PASSWORD:'fixture-password-only'}},true);
+ console.log('Runtime local: migrações, landing, login e rotas administrativas aprovados.');
 }finally{rmSync(cfg,{force:true});rmSync(temp,{recursive:true,force:true});}

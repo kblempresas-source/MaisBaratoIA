@@ -25,6 +25,7 @@ import {lomadeePage} from './lomadee-view.js';
 import {saveStatusRule,reconcileLomadee} from './reconcile.js';
 import {pipelineData,pipelineCycle} from './pipeline.js';
 import {pipelinePage} from './pipeline-view.js';
+import {login,logout,sessionIdentity} from './auth.js';
 const headers={'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",'x-content-type-options':'nosniff','referrer-policy':'same-origin','permissions-policy':'camera=(), microphone=(), geolocation=()'};
 const html=(body,status=200,extra={})=>new Response(body,{status,headers:{...headers,...extra}});
 const error=(message,status=400)=>html(page('MaisBarato IA','<div class="error">'+String(message).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))+'</div><p><a href="/">Voltar à página inicial</a></p>',{noindex:true}),status);
@@ -42,7 +43,8 @@ async function form(req){
  try{while(true){const {done,value}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>12000){await reader.cancel();throw new Error('Dados excedem o limite');}body+=decoder.decode(value,{stream:true});}body+=decoder.decode();}finally{reader.releaseLock();}
  return new URLSearchParams(body);
 }
-async function adminIdentity(env,ctx){
+async function adminIdentity(env,ctx,req){
+ if(env.AUTH_MODE!=='access')return sessionIdentity(env,req);
  // Cloudflare Access context is provided by the runtime, not request headers.
  // No Static Assets binding is used; see Cloudflare Access ctx.access limitations.
  const audience=env.ACCESS_AUD,lists=[['admin',env.ADMIN_EMAILS],['operator',env.OPERATOR_EMAILS],['read',env.READ_EMAILS]].map(([role,value])=>[role,(value||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean)]);
@@ -65,8 +67,18 @@ async function recordCampaign(db,key){
  const row=await first(db,"SELECT slug FROM campaigns WHERE slug=? AND status='active'",key);
  return row?.slug??'';
 }
+const loginPage=(message='')=>page('Entrar — MaisBarato IA','<section class="login-card card"><h1>Entrar no painel</h1><p class="muted">Acesse sua operação MaisBarato IA.</p>'+(message?'<p class="error" role="alert">'+e(message)+'</p>':'')+'<form method="post" action="/admin/login"><label>Usuário<input name="username" value="admin" autocomplete="username" required></label><label>Senha<input name="password" type="password" autocomplete="current-password" maxlength="256" required></label><button>Entrar</button></form></section>',{noindex:true});
 async function admin(req,env,ctx,url){
- const identity=await adminIdentity(env,ctx);if(!identity)return error('Acesso administrativo restrito.',403);
+ if(env.AUTH_MODE!=='access'&&url.pathname==='/admin/login'){
+  if(req.method==='GET')return await sessionIdentity(env,req)?redirect('/admin'):html(loginPage());
+  if(req.method!=='POST')return error('Método inválido.',405);
+  let f;try{f=await form(req);}catch{return error('Solicitação inválida.',400);}
+  const r=await login(env,req,f);
+  if(r.status===303)return new Response(null,{status:303,headers:{location:'/admin','set-cookie':r.cookie,'cache-control':'no-store'}});
+  return html(loginPage(r.status===401?'Usuário ou senha incorretos.':r.status===429?'Muitas tentativas. Tente novamente em um minuto.':'Login ainda não configurado.'),r.status);
+ }
+ const identity=await adminIdentity(env,ctx,req);if(!identity)return env.AUTH_MODE!=='access'&&req.method==='GET'?redirect('/admin/login'):error('Acesso administrativo restrito.',403);
+ if(url.pathname==='/admin/logout'&&req.method==='POST'){try{await form(req);}catch{return error('Solicitação inválida.',400);}return new Response(null,{status:303,headers:{location:'/admin/login','set-cookie':await logout(env,req),'cache-control':'no-store'}});}
  const actor=identity.email,db=env.DB,p=url.pathname;
  if(req.method!=='GET'&&identity.role!=='admin'){
   const allowed=identity.role==='operator'&&(p.startsWith('/admin/communities/')||p.startsWith('/admin/campaigns/')||p==='/admin/radar/import'||p==='/admin/editorial'||p.startsWith('/admin/queue/'));
@@ -164,7 +176,7 @@ export default {
  async fetch(req,env,ctx){
   const url=new URL(req.url),p=url.pathname;
   try{
-   if(p==='/health'&&req.method==='GET'){if(!await first(env.DB,'SELECT id FROM settings WHERE id=1'))return error('Banco indisponível.',503);return new Response(JSON.stringify({ok:true,version:'0.17.0',commercial:false}),{headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});}
+   if(p==='/health'&&req.method==='GET'){if(!await first(env.DB,'SELECT id FROM settings WHERE id=1'))return error('Banco indisponível.',503);return new Response(JSON.stringify({ok:true,version:'0.18.0',commercial:false}),{headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});}
    if(p==='/robots.txt'&&req.method==='GET')return new Response(launchReady(env)?'User-agent: *\nDisallow: /admin\nDisallow: /api/\nDisallow: /entrar/\nSitemap: '+canonicalOrigin(env.PUBLIC_ORIGIN)+'/sitemap.xml\n':'User-agent: *\nDisallow: /\n',{headers:{'content-type':'text/plain; charset=utf-8'}});
    if(p==='/sitemap.xml'&&req.method==='GET')return launchReady(env)?new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>'+e(canonicalOrigin(env.PUBLIC_ORIGIN))+'/</loc></url></urlset>',{headers:{'content-type':'application/xml; charset=utf-8'}}):error('Não publicado.',404);
    if(p==='/favicon.svg'&&req.method==='GET')return new Response('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#12683a"/><path d="M14 43V21h7l11 13 11-13h7v22h-8V32l-10 11-10-11v11z" fill="#fff"/></svg>',{headers:{'content-type':'image/svg+xml','cache-control':'public,max-age=86400','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'"}});

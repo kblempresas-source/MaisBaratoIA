@@ -1,6 +1,9 @@
 # Estado atual — 16/12/2026
 
-## Checkpoint vigente — 0.17.0
+## Checkpoint vigente — 0.18.0
+Login simples padrão, sem Access/MFA obrigatório, conforme decisão do titular. Migration 0014, sessão sete dias e logout. CI 0.17.0 foundation/Windows aprovados; browser falhou após redirect externo, ajuste do teste para interceptar o 303 local sem rede externa. CI 0.18.0 a verificar. Nenhum deploy. Priorizar piloto e configuração, não auditorias repetitivas.
+
+## Checkpoint anterior — 0.17.0
 Código 0.17.0 na branch de desenvolvimento, CI desta revisão a conferir. Versão 0.16.0 integralmente aprovada: https://github.com/kblempresas-source/MaisBaratoIA/actions/runs/49836348091 . Navegação administrativa compartilhada, layout responsivo e acessibilidade, CSP específica para redirecionamento de convites na landing, CSRF com Fetch Metadata, autenticação Bearer estrita, bloqueio de identificadores reservados e remoção de homolog do transporte. Smoke Chromium local com três larguras e convite sintético interceptado adicionado ao CI (dependência somente de teste). Próximo: verificar browser CI, auditoria adicional e testes de recuperação/migração. Nenhuma implantação ou envio real.
 
 ## Checkpoint anterior consolidado — 16/12/2026
@@ -81,3 +84,6 @@ O titular decidiu não manter ambiente Cloudflare de homologação separado. Est
 
 ## 0.16.0 — ciclo comercial integrado em laboratório
 - CI documental 1.2.4 run 49835903953 aprovado. Novo /admin/pipeline integra ranking, candidatos sintéticos, rascunho personalizado por perfil/tom controlado e enfileiramento de revisões aprovadas. Sem aprovação automática, sem reescrever rejeições, produção bloqueada; lotes limitados, versões e observação vigente verificadas, teste integrado até confirmação simulada. CI desta revisão a conferir. Nenhuma coleta/entrega real.
+
+## Decisão vigente 16/12/2026 — operação rápida (0.18.0)
+O titular solicitou login básico, sem etapas extras de segurança. Login padrão: usuário fixo admin, ADMIN_PASSWORD como secret (mínimo 12 caracteres, sem senha padrão), sessão de sete dias e botão Sair. Nenhum cadastro de usuários, MFA ou Cloudflare Access obrigatório. Access/RBAC anterior fica opcional apenas quando AUTH_MODE=access explicitamente configurado, para compatibilidade, não é requisito de implantação. Proteções essenciais automáticas: HTTPS em produção, cookie HttpOnly/Secure/SameSite, sessão revogável, proteção de origem e limitação de tentativas reutilizando ANALYTICS_LIMIT já previsto. Definir senha uma única vez via painel Cloudflare ou wrangler secret put ADMIN_PASSWORD --config wrangler.production.jsonc; não enviar senha por chat/Git. Para desenvolvimento local usar .dev.vars ignorado. A decisão substitui requisitos anteriores de Access/MFA e evita verificações manuais redundantes; não altera permissões externas de afiliados e WhatsApp. Não realizar novo ciclo de auditoria extensa como pré-requisito para piloto; testes automatizados essenciais continuam.

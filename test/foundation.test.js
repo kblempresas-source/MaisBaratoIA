@@ -6,10 +6,10 @@ import {inviteUrl,inWindow,publicEligible,campaignKey} from '../src/domain.js';
 import worker from '../src/worker.js';
 function fixture(){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');
- for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql','0010_review_queue.sql','0011_commercial_priority.sql','0012_lomadee_api.sql','0013_lomadee_reconciliation.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
+ for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql','0010_review_queue.sql','0011_commercial_priority.sql','0012_lomadee_api.sql','0013_lomadee_reconciliation.sql','0014_admin_sessions.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
  const prepare=sql=>({bind(...args){return {first:async()=>sqlite.prepare(sql).get(...args)??null,all:async()=>({results:sqlite.prepare(sql).all(...args)}),run:async()=>({meta:{changes:sqlite.prepare(sql).run(...args).changes}})};}});
  const DB={prepare,async batch(stmts){sqlite.exec('BEGIN');try{const out=[];for(const s of stmts)out.push(await s.run());sqlite.exec('COMMIT');return out;}catch(e){sqlite.exec('ROLLBACK');throw e;}}};
- const env={DB,APP_ENV:'dev',ACCESS_AUD:'test-aud',ADMIN_EMAILS:'admin@example.test'};
+ const env={DB,APP_ENV:'dev',AUTH_MODE:'access',ACCESS_AUD:'test-aud',ADMIN_EMAILS:'admin@example.test'};
  const pending=[];const ctx={waitUntil:p=>pending.push(p)};
  const admin={...ctx,access:{aud:'test-aud',getIdentity:async()=>({email:'admin@example.test'})}};
  const call=(path,opts={},c=ctx)=>worker.fetch(new Request('https://example.test'+path,opts),env,c);
@@ -247,4 +247,29 @@ test('API rejeita credencial sem esquema Bearer e homolog obsoleto',async()=>{
  const req=new Request('https://example.test/api/devices/heartbeat',{method:'POST',headers:{'content-type':'application/json',authorization:d.token},body:'{}'});
  assert.equal((await deviceAPI(req,f.env,'/api/devices/heartbeat')).status,401);
  assert.equal(await claimSimulation(f.env.DB,'homolog'),null);
+});
+
+test('login simples: senha, sessão protegida, logout, expiração e troca de senha',async()=>{
+ const f=fixture();f.env.AUTH_MODE='password';f.env.ADMIN_PASSWORD='synthetic-password-123';
+ const get=await f.call('/admin');assert.equal(get.status,303);assert.equal(get.headers.get('location'),'/admin/login');
+ assert.equal((await f.call('/admin',{},f.admin)).status,303);
+ assert.equal((await f.post('/admin/login',{username:'admin',password:'wrong'})).status,401);
+ assert.equal((await f.post('/admin/login',{username:'admin',password:f.env.ADMIN_PASSWORD},f.admin,'https://evil.test')).status,400);
+ const login=await f.post('/admin/login',{username:'admin',password:f.env.ADMIN_PASSWORD});assert.equal(login.status,303);
+ const cookie=login.headers.get('set-cookie');assert.match(cookie,/__Host-mb_session=/);assert.match(cookie,/HttpOnly/);assert.match(cookie,/Secure/);assert.match(cookie,/SameSite=Strict/);
+ const token=cookie.split(';')[0];assert.notEqual(f.sqlite.prepare('SELECT token_hash FROM admin_sessions').get().token_hash,token.split('=')[1]);
+ assert.equal((await f.call('/admin',{headers:{cookie:token}})).status,200);
+ const out=await f.call('/admin/logout',{method:'POST',headers:{cookie:token,origin:'https://example.test','content-type':'application/x-www-form-urlencoded'},body:''});assert.equal(out.status,303);assert.match(out.headers.get('set-cookie'),/Max-Age=0/);
+ assert.equal((await f.call('/admin',{headers:{cookie:token}})).status,303);
+ const next=(await f.post('/admin/login',{username:'admin',password:f.env.ADMIN_PASSWORD})).headers.get('set-cookie').split(';')[0];
+ f.env.ADMIN_PASSWORD='different-password-123';assert.equal((await f.call('/admin',{headers:{cookie:next}})).status,303);
+ f.env.ADMIN_PASSWORD='synthetic-password-123';f.sqlite.exec("UPDATE admin_sessions SET expires_at='2000-01-01T00:00:00.000Z'");assert.equal((await f.call('/admin',{headers:{cookie:next}})).status,303);
+});
+test('login produção exige secret e limitador, sem credencial padrão',async()=>{
+ const f=fixture();Object.assign(f.env,{AUTH_MODE:'password',APP_ENV:'production'});const data={username:'admin',password:'synthetic-password-123'};
+ assert.equal((await f.post('/admin/login',data)).status,503);f.env.ADMIN_PASSWORD=data.password;
+ assert.equal((await f.post('/admin/login',data)).status,503);
+ f.env.ANALYTICS_LIMIT={limit:async()=>({success:false})};
+ const r=await f.call('/admin/login',{method:'POST',headers:{origin:'https://example.test','content-type':'application/x-www-form-urlencoded','CF-Connecting-IP':'192.0.2.1'},body:new URLSearchParams(data)});
+ assert.equal(r.status,429);
 });

@@ -1,5 +1,6 @@
 import {canonicalOrigin,privacyConfig,launchReady} from './launch.js';
 import {page} from './views.js';
+import {loginConfigured} from './auth.js';
 import {escapeHtml as e,publicEligible} from './domain.js';
 const first=(db,s,...p)=>db.prepare(s).bind(...p).first();
 const all=async(db,s,...p)=>(await db.prepare(s).bind(...p).all()).results;
@@ -9,7 +10,7 @@ export async function setupData(env){
  const linked=groups.filter(publicEligible).length;
  const checks=[
  ['Banco de dados','Configurações e migrations acessíveis',Boolean(s),'/admin'],
- ['Acesso administrativo','Allowlist e audiência configuradas; login remoto deve ser testado',Boolean(env.ACCESS_AUD&&env.ADMIN_EMAILS),null],
+ ['Acesso administrativo','Login simples: usuário admin e senha protegida na Cloudflare',env.AUTH_MODE==='access'?Boolean(env.ACCESS_AUD&&env.ADMIN_EMAILS):loginConfigured(env),null],
  ['Origem pública','Definir PUBLIC_ORIGIN HTTPS (workers.dev ou domínio próprio)',Boolean(canonicalOrigin(env.PUBLIC_ORIGIN)),null],
  ['Privacidade','Definir controlador e contato; revisar aviso antes da abertura',Boolean(privacyConfig(env)),'/privacidade'],
  ['Comunidades','Pelo menos um grupo próprio com convite confirmado e dois admins',linked>0,'/admin#comunidades'],
