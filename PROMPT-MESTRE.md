@@ -1,11 +1,17 @@
 # MaisBarato IA — Prompt Mestre Orquestrador de Desenvolvimento
 
-**Versão 1.2 | 16/12/2026 | TOORU**  
+**Versão 1.2.1 | 16/12/2026 | TOORU**  
 **Repositório-alvo:** `kblempresas-source/MaisBaratoIA`  
 **Missão:** A IA pesquisa. Você economiza.
 
 Este documento é uma instrução operacional para o ChatGPT, como agente de engenharia com acesso autorizado ao repositório. Não é prova de implementação nem autorização para gastos, disparos ou publicação em produção. Os parâmetros propostos são defaults editáveis.
 
+
+## Decisão complementar v1.2.1 — tecnologia RPA (16/12/2026)
+
+Titular aprovou Python como base do Desktop Agent, Pywinauto/Windows UI Automation como primeira opção de interação gráfica e PyAutoGUI como complemento, evitando dependência exclusiva de coordenadas fixas. SQLite pode ser usado como journal local de recuperação, sem substituir D1 como fonte canônica. Inicialização por mecanismo nativo do Windows compatível com a sessão gráfica. Não contratar licença RPA nem executar LLM local. Compatibilidade efetiva com a versão instalada do WhatsApp Desktop e disponibilidade da sessão gráfica precisam ser testadas; a escolha não constitui autorização de uso da plataforma.
+
+O requisito de negócio é publicação sem cliques individuais do titular durante a janela operacional, exclusivamente em grupos próprios de adesão voluntária, com dois administradores. A camada RPA será isolada atrás da interface de transporte e validada primeiro em aplicativo simulado, com falhas, mudanças de resolução, perda de foco e reinício. Não ativar o transporte real sem verificar a modalidade permitida; não contornar restrições ou suspensões. Preservar todos os controles de destino, confirmação, idempotência, pausa, validade, orçamento e auditoria da revisão v1.2. Em falha incerta, não reenviar automaticamente. Não acrescentar novos canais ou blocos de implantação. A implementação do agente permanece no Bloco C.
 
 ## Revisão vinculante v1.2 — arquitetura híbrida (16/12/2026)
 
