@@ -131,18 +131,19 @@ export default {
  async fetch(req,env,ctx){
   const url=new URL(req.url),p=url.pathname;
   try{
-   if(p==='/health'&&req.method==='GET'){await first(env.DB,'SELECT id FROM settings WHERE id=1');return new Response(JSON.stringify({ok:true,version:'0.6.0',commercial:false}),{headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});}
-   if(p==='/robots.txt'&&req.method==='GET')return new Response(env.APP_ENV==='production'?'User-agent: *\nDisallow: /admin\nDisallow: /entrar/\n':'User-agent: *\nDisallow: /\n',{headers:{'content-type':'text/plain; charset=utf-8'}});
+   if(p==='/health'&&req.method==='GET'){if(!await first(env.DB,'SELECT id FROM settings WHERE id=1'))return error('Banco indisponível.',503);return new Response(JSON.stringify({ok:true,version:'0.7.0',commercial:false}),{headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});}
+   if(p==='/robots.txt'&&req.method==='GET')return new Response(env.APP_ENV==='production'&&env.PUBLIC_LAUNCH==='true'?'User-agent: *\nDisallow: /admin\nDisallow: /entrar/\n':'User-agent: *\nDisallow: /\n',{headers:{'content-type':'text/plain; charset=utf-8'}});
    if(p==='/privacidade'&&req.method==='GET')return html(page('Privacidade — MaisBarato IA','<h1>Privacidade e transparência</h1><div class="card"><p>Não exigimos cadastro para escolher uma comunidade. Nesta versão, registramos contagens agregadas de visitas e cliques por dia e código de campanha, sem coletar números de telefone ou conteúdo das conversas.</p><p>Ao entrar em um grupo, você será direcionado ao WhatsApp e estará sujeito às suas regras e políticas. Podemos receber comissões de afiliados; não realizamos o checkout.</p><p>Esta é a política preliminar de desenvolvimento. A identificação do responsável e seu canal de privacidade serão confirmados antes do lançamento público.</p></div>',{noindex:true}));
    if(p.startsWith('/api/devices/'))return await deviceAPI(req,env,p);
    if(p==='/admin'||p.startsWith('/admin/'))return await admin(req,env,ctx,url);
    if(p==='/'&&req.method==='GET'){
     const campaign=await recordCampaign(env.DB,campaignKey(url.searchParams.get('utm_campaign')||url.searchParams.get('ref')));
-    const groups=(await all(env.DB,"SELECT slug,name,kind,description,icon,status,invite_url,invite_verified,admins_confirmed FROM communities WHERE status='active' AND invite_verified=1 AND admins_confirmed=1 ORDER BY featured DESC,sort_order,slug")).filter(publicEligible);
+    const groups=env.APP_ENV==='production'&&env.PUBLIC_LAUNCH!=='true'?[]:(await all(env.DB,"SELECT slug,name,kind,description,icon,status,invite_url,invite_verified,admins_confirmed FROM communities WHERE status='active' AND invite_verified=1 AND admins_confirmed=1 ORDER BY featured DESC,sort_order,slug")).filter(publicEligible);
     if(!/bot|crawler|spider|preview/i.test(req.headers.get('user-agent')||'')&&!req.headers.get('purpose')&&!url.searchParams.has('q')&&await recordAllowed(req,env))background(ctx,event(env.DB,'landing_view','',campaign));
-    return html(landing(groups,campaign,(url.searchParams.get('q')||'').slice(0,80),env.APP_ENV!=='production'));
+    return html(landing(groups,campaign,(url.searchParams.get('q')||'').slice(0,80),env.APP_ENV!=='production'||env.PUBLIC_LAUNCH!=='true'));
    }
    if(p.startsWith('/entrar/')&&req.method==='POST'){
+    if(env.APP_ENV==='production'&&env.PUBLIC_LAUNCH!=='true')return error('Comunidades ainda não publicadas.',404);
     const slug=p.slice(8);if(!validSlug(slug))return error('Comunidade não encontrada.',404);
     let f;try{f=await form(req);}catch{return error('Solicitação inválida.');}
     const g=await first(env.DB,'SELECT * FROM communities WHERE slug=?',slug);

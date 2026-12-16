@@ -3,12 +3,14 @@ import argparse
 import getpass
 import json
 import os
+import re
+import vault
 import time
 import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
 
-VERSION = "0.5.0"
+VERSION = "0.7.0"
 PREFIX = "[SIMULAÇÃO — NÃO ENVIAR]"
 
 def base_url(raw):
@@ -26,7 +28,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 def request(base, path, data, token=None):
-    headers = {"Content-Type": "application/json", "Accept": "application/json"}
+    headers = {"Content-Type": "application/json", "Accept": "application/json", "User-Agent": "MaisBarato-Desktop-Agent/"+VERSION}
     if token:
         headers["Authorization"] = "Bearer " + token
     req = urllib.request.Request(base + path, json.dumps(data).encode(), headers, method="POST")
@@ -58,19 +60,38 @@ def cycle(base, token, call=request):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("origin")
+    p.add_argument("origin", nargs="?")
     p.add_argument("--pair", action="store_true")
     p.add_argument("--once", action="store_true")
+    p.add_argument("--saved", action="store_true", help="Use Windows DPAPI credential")
+    p.add_argument("--save", action="store_true", help="Store paired credential with Windows DPAPI")
+    p.add_argument("--clear", action="store_true", help="Remove local stored credential; revoke in panel separately")
     args = p.parse_args()
-    base = base_url(args.origin)
-    token = os.environ.get("MAISBARATO_DEVICE_TOKEN") or None
-    if args.pair:
-        code = getpass.getpass("Código temporário: ")
-        token = request(base, "/api/devices/pair", {"code": code})["token"]
-    if not token:
-        token = getpass.getpass("Credencial do dispositivo: ")
-    if not token:
-        raise SystemExit("Credencial ausente")
+    if args.clear:
+        vault.clear()
+        return
+    if args.saved and (args.pair or args.origin or args.save):
+        p.error("--saved não aceita origem/pareamento")
+    if args.saved:
+        saved = vault.load()
+        if not saved:
+            raise SystemExit("Nenhuma credencial vinculada")
+        base, token = base_url(saved["origin"]), saved["token"]
+    else:
+        if not args.origin:
+            p.error("Informe a origem")
+        base = base_url(args.origin)
+        token = os.environ.get("MAISBARATO_DEVICE_TOKEN") or None
+        if args.pair:
+            code = getpass.getpass("Código temporário: ")
+            token = request(base, "/api/devices/pair", {"code": code})["token"]
+        if not token:
+            token = getpass.getpass("Credencial do dispositivo: ")
+    if not re.fullmatch("[a-f0-9]{64}", token or ""):
+        raise SystemExit("Credencial inválida")
+    if args.save:
+        vault.save(base, token)
+        print("Credencial protegida pelo Windows", flush=True)
     delay = 60
     while True:
         try:
