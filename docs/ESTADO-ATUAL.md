@@ -7,3 +7,4 @@
 - Bloqueios externos: autorização/capacidade de envio desassistido WhatsApp (RPA não garante conformidade); validação API Shopee e canais Mercado Livre; convites reais e confirmação admins; horário definitivo; domínio/marca; configuração Cloudflare e modelo IA. Continuar atividades independentes; fallback assistido opcional, sem outros canais.
 - Piloto comercial apenas após primeira entrega real permitida; medir comissões aprovadas, custos completos e trabalho manual. Não há métricas comerciais reais ainda.
 - Repositório público: recomendar revisão de visibilidade, nunca publicar secrets, telefones ou convites privados. Não foi alterada visibilidade nem contratado serviço.
+- Decisão complementar v1.2.1: stack candidata RPA aprovada (Python + Pywinauto/UIA + PyAutoGUI; SQLite opcional para journal local). Validação no simulador e compatibilidade Windows pendentes; nenhum envio real implantado. Bloco C preservado.
