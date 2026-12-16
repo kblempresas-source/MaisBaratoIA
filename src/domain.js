@@ -29,12 +29,7 @@ export function campaignInput(f){
  const slug=f.get('slug');if(!validSlug(slug))throw new Error('Identificador inválido');
  const source=campaignKey(f.get('source')),medium=campaignKey(f.get('medium')),creative=f.get('creative')||'';
  if(!source||!medium||(creative&&!campaignKey(creative)))throw new Error('Código de campanha inválido');
- let days=0;for(const d of form.getAll('group_day'))days|=1<<integer(d,0,6,'Dia');
- const providers=form.getAll('provider');if(providers.some(x=>!providerKeys.includes(x)))throw new Error('Provedor inválido');
- const members=get('member_count')?integer(get('member_count'),0,1000000,'Membros'):null;
- const memberDate=get('member_count_at')||null;
- if(members!==null&&(!memberDate||!/^\d{4}-\d{2}-\d{2}$/.test(memberDate)||Number.isNaN(Date.parse(memberDate))||new Date(memberDate).toISOString().slice(0,10)!==memberDate))throw new Error('Data de contagem inválida');
- return {category_include:listField(get('category_include'),400,'Categorias'),category_exclude:listField(get('category_exclude'),400,'Exclusões'),provider_filter:[...new Set(providers)].sort().join(','),editorial_voice:optionalText(get('editorial_voice'),300,'Tom'),group_rules:optionalText(get('group_rules'),1000,'Regras'),welcome_text:optionalText(get('welcome_text'),1000,'Boas-vindas'),member_count:members,member_count_at:members===null?null:memberDate,slug,name:textField(f.get('name'),2,100,'Nome'),source,medium,creative,status:'active'};
+ return {slug,name:textField(f.get('name'),2,100,'Nome'),source,medium,creative,status:'active'};
 }
 export function communityInput(form,previous){
  const get=k=>form.get(k);const checked=k=>get(k)==='on';
@@ -50,7 +45,12 @@ export function communityInput(form,previous){
  const a=start?parseClock(start):null,b=end?parseClock(end):null;if(a!==null&&a===b)throw new Error('Horários iguais não são permitidos');
  const optional=(k,min)=>get(k)?integer(get(k),min,100000000,k):null;
  const low=optional('min_price_cents',0),high=optional('max_price_cents',1);if(low!==null&&high!==null&&low>high)throw new Error('Faixa de preço inválida');
- return {slug,name:textField(get('name'),2,80,'Nome'),kind,description:textField(get('description'),5,240,'Descrição'),icon:previous?.icon??'✦',status,invite_url:invite,invite_verified:+verified,admins_confirmed:+admins,featured:+checked('featured'),sort_order:integer(get('sort_order'),0,10000,'Ordem'),min_score:integer(get('min_score'),0,100,'Nota'),daily_limit:integer(get('daily_limit'),1,20,'Limite'),interval_minutes:integer(get('interval_minutes'),15,1440,'Intervalo'),cooldown_hours:integer(get('cooldown_hours'),1,720,'Repetição'),requires_history:+checked('requires_history'),requires_coupon:+checked('requires_coupon'),requires_expiry:+checked('requires_expiry'),min_price_cents:low,max_price_cents:high,start_minute:a,end_minute:b,days_mask:days||null};
+ let days=0;for(const d of form.getAll('group_day'))days|=1<<integer(d,0,6,'Dia');
+ const providers=form.getAll('provider');if(providers.some(x=>!providerKeys.includes(x)))throw new Error('Provedor inválido');
+ const members=get('member_count')?integer(get('member_count'),0,1000000,'Membros'):null;
+ const memberDate=get('member_count_at')||null;
+ if(members!==null&&(!memberDate||!/^\d{4}-\d{2}-\d{2}$/.test(memberDate)||Number.isNaN(Date.parse(memberDate))||new Date(memberDate).toISOString().slice(0,10)!==memberDate))throw new Error('Data de contagem inválida');
+ return {category_include:listField(get('category_include'),400,'Categorias'),category_exclude:listField(get('category_exclude'),400,'Exclusões'),provider_filter:[...new Set(providers)].sort().join(','),editorial_voice:optionalText(get('editorial_voice'),300,'Tom'),group_rules:optionalText(get('group_rules'),1000,'Regras'),welcome_text:optionalText(get('welcome_text'),1000,'Boas-vindas'),member_count:members,member_count_at:members===null?null:memberDate,slug,name:textField(get('name'),2,80,'Nome'),kind,description:textField(get('description'),5,240,'Descrição'),icon:previous?.icon??'✦',status,invite_url:invite,invite_verified:+verified,admins_confirmed:+admins,featured:+checked('featured'),sort_order:integer(get('sort_order'),0,10000,'Ordem'),min_score:integer(get('min_score'),0,100,'Nota'),daily_limit:integer(get('daily_limit'),1,20,'Limite'),interval_minutes:integer(get('interval_minutes'),15,1440,'Intervalo'),cooldown_hours:integer(get('cooldown_hours'),1,720,'Repetição'),requires_history:+checked('requires_history'),requires_coupon:+checked('requires_coupon'),requires_expiry:+checked('requires_expiry'),min_price_cents:low,max_price_cents:high,start_minute:a,end_minute:b,days_mask:days||null};
 }
 export function settingsInput(f){
  const days=f.getAll('day');let mask=0;for(const d of days)mask|=1<<integer(d,0,6,'Dia');if(!mask)throw new Error('Escolha ao menos um dia');
