@@ -10,7 +10,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
 
-VERSION = "0.7.0"
+VERSION = "0.14.0"
 PREFIX = "[SIMULAÇÃO — NÃO ENVIAR]"
 
 def base_url(raw):
@@ -44,7 +44,7 @@ def simulate(job):
     # Intentionally no interaction with any external application.
     return {"id": job["id"], "lease_token": job["lease_token"], "result": "simulated"}
 
-def cycle(base, token, call=request):
+def cycle(base, token, call=request, transport=simulate):
     health = call(base, "/api/devices/heartbeat", {"version": VERSION}, token)
     if health.get("transport") != "simulation":
         raise ValueError("Transporte não autorizado")
@@ -53,7 +53,10 @@ def cycle(base, token, call=request):
     job = call(base, "/api/devices/claim", {}, token).get("job")
     if not job:
         return "idle"
-    result = simulate(job)
+    simulate(job)  # Fail closed even when a local simulator adapter is supplied.
+    result = transport(job)
+    if result != simulate(job):
+        raise ValueError("Confirmação local inválida")
     # Never retry a finish after ambiguous network failure. Server marks expired lease uncertain.
     response = call(base, "/api/devices/finish", result, token)
     return "confirmed_simulated" if response.get("confirmed") is True else "uncertain"

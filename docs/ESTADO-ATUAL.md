@@ -64,3 +64,6 @@ O titular decidiu não manter ambiente Cloudflare de homologação separado. Est
 
 ## 0.13.0 — Lomadee links e pedidos
 - CI 0.12.0 run 49832187618 aprovado. Cliente REST oficial de pedidos, canais e encurtador; criação de candidato por canal, reserva de tentativa, bloqueio de duplicidade/ambiguidade, snapshots de pedidos e tela de consulta, flags desativadas. Schema de encurtamento consultado via espelho OpenAPI, página oficial indisponível. Testes mock e migration 0012; CI a verificar. Não confundir snapshots com comissões recebidas; falta validar unidade, estados, formato do canal e resposta com conta real. Não houve envio ou consulta real.
+
+## 0.14.0 — simulador gráfico local do agente
+- CI 0.13.0 run 49832921386 concluído com sucesso. Agente GUI Tkinter com modo demo offline e modo conectado local via DPAPI, validação estrita de destino e conteúdo na janela própria, lease, pausa local e integração com a confirmação simulada. API inclui slug de comunidade, sem convite ou credencial. Script de inicialização opcional gráfica e testes de divergência, expiração e janela própria Windows. CI desta versão a conferir. Não controla aplicativos de terceiros, nem implementa RPA real; envio comercial continua bloqueado. Sem deploy ou custos.

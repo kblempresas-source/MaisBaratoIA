@@ -58,7 +58,7 @@ export async function claimSimulation(db,env,now=new Date(),deviceId=null){
   AND NOT EXISTS(SELECT 1 FROM publication_jobs x WHERE x.community_slug=? AND (x.status IN('leased','uncertain') OR (x.status='confirmed' AND x.confirmed_at>?)))
   AND NOT EXISTS(SELECT 1 FROM price_observations n JOIN price_observations o ON o.id=? WHERE n.listing_id=o.listing_id AND n.evidence_kind=o.evidence_kind AND n.observed_at>o.observed_at)`).bind(token,leaseUntil,deviceId,at,j.id,at,deviceId,deviceId,s.version,j.community_slug,j.community_version,j.community_slug,iso(new Date(now.getTime()-j.interval_minutes*60000)),j.observation_id);
   const r=await db.batch([stmt,event(db,j.id,'leased',at)]);
-  if(r[0].meta.changes===1)return {id:j.id,lease_token:token,lease_until:leaseUntil,transport:'simulation',payload:j.payload};
+  if(r[0].meta.changes===1)return {id:j.id,lease_token:token,lease_until:leaseUntil,transport:'simulation',community_slug:j.community_slug,payload:j.payload};
  }
  return null;
 }

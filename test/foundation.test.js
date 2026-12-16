@@ -117,7 +117,7 @@ test('ciclo completo: revisão, fila, pareamento, claim e confirmação por API'
  const p=await createPairing(db,'PC teste','admin',f.now),device=await pairDevice(db,p.code,f.now);
  const send=(path,data)=>deviceAPI(new Request('https://example.test'+path,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+device.token},body:JSON.stringify(data)}),f.env,path,f.now);
  const heartbeat=await(await send('/api/devices/heartbeat',{version:'0.10.0'})).json();assert.equal(heartbeat.enabled,true);
- const {job}=await(await send('/api/devices/claim',{})).json();assert.ok(job);assert.equal(job.payload,f.sqlite.prepare('SELECT content FROM editorial_reviews').get().content);
+ const {job}=await(await send('/api/devices/claim',{})).json();assert.ok(job);assert.equal(job.community_slug,'casa-utilidades');assert.equal(job.payload,f.sqlite.prepare('SELECT content FROM editorial_reviews').get().content);
  assert.equal((await send('/api/devices/finish',{id:job.id,lease_token:job.lease_token,result:'simulated'})).status,200);
  assert.equal(f.sqlite.prepare('SELECT status FROM publication_jobs').get().status,'confirmed');
  assert.equal((await send('/api/devices/finish',{id:job.id,lease_token:job.lease_token,result:'simulated'})).status,409);
