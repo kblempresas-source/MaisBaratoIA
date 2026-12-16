@@ -26,12 +26,13 @@ export async function commercialAction(db,action,f,actor){
   entity=text(g('id'),80,'Identificador');const table=action==='demand-state'?'demand_requests':'commercial_calendar',states=action==='demand-state'?['open','done','archived']:['planned','done','cancelled'];
   stmt=db.prepare('UPDATE '+table+' SET state=? WHERE id=?').bind(allowed(g('state'),states),entity);
  }else if(action==='policy'){
-  entity=allowed(g('provider'),providerKeys);const v=integer(g('version'),1,2147483647,'Versão');const flags=['catalog','links','reports','channel_allowed'].map(k=>+(g(k)==='on'));
+  entity=allowed(g('provider'),providerKeys);const v=integer(g('version'),1,2147483647,'Versão');const flags=['catalog','links','reports','channel_allowed','history_allowed','ai_allowed'].map(k=>+(g(k)==='on'));
   const evidence=g('evidence')?.trim()||'',verified=g('verified_at')||null;
   if(flags.some(Boolean)&&(!evidence||!verified))throw Error('Confirme data e evidência das permissões');
   if(verified)date(verified);
   if(evidence.length>500)throw Error('Evidência fora do limite');
-  stmt=db.prepare('UPDATE provider_policies SET catalog=?,links=?,reports=?,channel_allowed=?,verified_at=?,evidence=?,version=version+1 WHERE provider=? AND version=?').bind(...flags,verified,evidence,entity,v);
+  const hosts=(g('affiliate_hosts')||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);if(hosts.length>20||hosts.some(x=>!(/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(x)&&x.length<=100)))throw Error('Domínios inválidos');
+  stmt=db.prepare('UPDATE provider_policies SET catalog=?,links=?,reports=?,channel_allowed=?,history_allowed=?,ai_allowed=?,affiliate_hosts=?,verified_at=?,evidence=?,version=version+1 WHERE provider=? AND version=?').bind(...flags,[...new Set(hosts)].join(','),verified,evidence,entity,v);
  }else if(action==='review'){
   const oid=text(g('observation'),80,'Observação'),group=text(g('community'),64,'Comunidade'),state=allowed(g('state'),['draft','approved','rejected']),content=text(g('content'),2500,'Texto');
   // Approval is editorial only; does not authorize publication or create affiliate links.

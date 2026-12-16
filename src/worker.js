@@ -8,6 +8,9 @@ import {commercialAction,commercialData} from './commercial.js';
 import {commercialPage} from './commercial-view.js';
 import {deviceAPI,createPairing,listDevices,deviceState} from './devices.js';
 import {devicePage} from './device-view.js';
+import {providerCapabilities,requireHistoryPolicy,importBatch,runLomadee,saveAffiliateLink,verifyEquivalence,compareEquivalent} from './providers.js';
+import {generateDraft} from './ai.js';
+import {providerPage} from './provider-view.js';
 const headers={'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",'x-content-type-options':'nosniff','referrer-policy':'no-referrer','permissions-policy':'camera=(), microphone=(), geolocation=()'};
 const html=(body,status=200,extra={})=>new Response(body,{status,headers:{...headers,...extra}});
 const error=(message,status=400)=>html(page('MaisBarato IA','<div class="error">'+String(message).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))+'</div><p><a href="/">Voltar à página inicial</a></p>',{noindex:true}),status);
@@ -51,6 +54,7 @@ async function recordCampaign(db,key){
 async function admin(req,env,ctx,url){
  const actor=await adminIdentity(env,ctx);if(!actor)return error('Acesso administrativo restrito.',403);
  const db=env.DB,p=url.pathname;
+ if(req.method==='GET'&&p==='/admin/integrations')return html(providerPage(providerCapabilities(),await compareEquivalent(db),await all(db,'SELECT id,provider,title,variant FROM listings ORDER BY created_at DESC LIMIT 100'),await all(db,'SELECT provider,query,status,imported,skipped,error_code,started_at FROM provider_runs ORDER BY started_at DESC LIMIT 20')),200,{'x-robots-tag':'noindex, nofollow'});
  if(req.method==='GET'&&p==='/admin/devices')return html(devicePage(await listDevices(db),['dev','test'].includes(env.APP_ENV)),200,{'x-robots-tag':'noindex, nofollow'});
  if(req.method==='GET'&&p==='/admin/commercial')return html(commercialPage(await commercialData(db)),200,{'x-robots-tag':'noindex, nofollow'});
  if(req.method==='GET'&&p==='/admin/queue')return html(queuePage(await listSimulation(db),['dev','homolog','test'].includes(env.APP_ENV),url.searchParams.has('saved')?'Ciclo simulado processado. Consulte os estados.':''),200,{'x-robots-tag':'noindex, nofollow'});
@@ -61,6 +65,16 @@ async function admin(req,env,ctx,url){
  }
  if(req.method!=='POST')return error('Página não encontrada.',404);
  let f;try{f=await form(req);}catch{return error('Solicitação inválida.',400);}
+ if(p.startsWith('/admin/integrations/')){try{
+  const action=p.slice('/admin/integrations/'.length);let message='Registro salvo.';
+  if(action==='import'){if(f.get('attested')!=='on')throw Error('Confirme a origem autorizada');const result=await importBatch(db,f.get('provider'),JSON.parse(f.get('items')||'[]'),{actor,simulation:env.APP_ENV!=='production'});message='Importados: '+result.imported+' · Duplicados: '+result.duplicates;}
+  else if(action==='lomadee'){const result=await runLomadee(db,env,f.get('query'),actor);message='Importados: '+result.imported+' · Duplicados: '+result.duplicates;}
+  else if(action==='link'){if(f.get('attested')!=='on')throw Error('Confirme o link autorizado');await saveAffiliateLink(db,f.get('observation'),f.get('url'),f.get('source_ref'),actor);}
+  else if(action==='equivalence'){if(f.get('attested')!=='on')throw Error('Confirme a equivalência exata');await verifyEquivalence(db,f.get('listing'),f.get('key'),f.get('evidence'),actor);}
+  else if(action==='draft'){const result=await generateDraft(db,env,f.get('observation'));return html(page('Rascunho — MaisBarato IA','<p><a href="/admin/radar">← Radar</a></p><h1>Rascunho '+(result.simulation?'simulado':'para revisão')+'</h1><textarea readonly rows="12">'+String(result.draft).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))+'</textarea><p>Nenhuma mensagem publicada.</p>',{admin:true}));}
+  else return error('Página não encontrada.',404);
+  return html(page('Integrações — MaisBarato IA','<p class="notice">'+message+'</p><a href="/admin/integrations">Voltar</a>',{admin:true}));
+ }catch(e){return error(/inválid|limite|Confirme|desativada|janela|Falha|Limite/.test(e.message)?e.message:'Não foi possível processar.',400);}}
  if(p.startsWith('/admin/devices/')){if(!['dev','test'].includes(env.APP_ENV))return error('Simulação indisponível.',403);try{if(p==='/admin/devices/create'){const pair=await createPairing(db,f.get('name'),actor);return html(devicePage(await listDevices(db),true,pair));}if(p==='/admin/devices/state')return await deviceState(db,f.get('id'),f.get('state'),actor)?redirect('/admin/devices'):error('Dispositivo indisponível.',409);return error('Página não encontrada.',404);}catch{return error('Solicitação inválida.',400);}}
  if(p.startsWith('/admin/commercial/')){try{const ok=await commercialAction(db,p.slice('/admin/commercial/'.length),f,actor);return ok?redirect('/admin/commercial'):error('Registro duplicado, alterado ou transição inválida.',409);}catch(e){return error(/inválid|limite|Confirme/.test(e.message)?e.message:'Não foi possível registrar.',400);}}
  const versionRaw=f.get('version');let version;
@@ -81,7 +95,7 @@ async function admin(req,env,ctx,url){
    return redirect('/admin/queue?saved=1');
   }else if(p==='/admin/radar/import'){
    if(f.get('attested')!=='on')return error('Confirme a origem autorizada.');
-   try{await storeObservation(db,f,{actor,simulation:env.APP_ENV!=='production'});}catch(e){if(/UNIQUE constraint failed/i.test(String(e)))return error('Observação já registrada.',409);if(e instanceof Error&&/inválid|limite/.test(e.message))return error(e.message);return error('Não foi possível registrar observação.',503);}
+   try{if(env.APP_ENV==='production')await requireHistoryPolicy(db,f.get('provider'));await storeObservation(db,f,{actor,simulation:env.APP_ENV!=='production'});}catch(e){if(/UNIQUE constraint failed/i.test(String(e)))return error('Observação já registrada.',409);if(e instanceof Error&&/inválid|limite/.test(e.message))return error(e.message);return error('Não foi possível registrar observação.',503);}
    return redirect('/admin/radar');
   }else if(p==='/admin/settings'){
    const v=settingsInput(f);if(!await mutate(db,'settings','id',1,version,v,actor,'settings.update'))return error('Configuração mudou. Reabra o painel.',409);
@@ -117,7 +131,7 @@ export default {
  async fetch(req,env,ctx){
   const url=new URL(req.url),p=url.pathname;
   try{
-   if(p==='/health'&&req.method==='GET'){await first(env.DB,'SELECT id FROM settings WHERE id=1');return new Response(JSON.stringify({ok:true,version:'0.5.0',commercial:false}),{headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});}
+   if(p==='/health'&&req.method==='GET'){await first(env.DB,'SELECT id FROM settings WHERE id=1');return new Response(JSON.stringify({ok:true,version:'0.6.0',commercial:false}),{headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});}
    if(p==='/robots.txt'&&req.method==='GET')return new Response(env.APP_ENV==='production'?'User-agent: *\nDisallow: /admin\nDisallow: /entrar/\n':'User-agent: *\nDisallow: /\n',{headers:{'content-type':'text/plain; charset=utf-8'}});
    if(p==='/privacidade'&&req.method==='GET')return html(page('Privacidade — MaisBarato IA','<h1>Privacidade e transparência</h1><div class="card"><p>Não exigimos cadastro para escolher uma comunidade. Nesta versão, registramos contagens agregadas de visitas e cliques por dia e código de campanha, sem coletar números de telefone ou conteúdo das conversas.</p><p>Ao entrar em um grupo, você será direcionado ao WhatsApp e estará sujeito às suas regras e políticas. Podemos receber comissões de afiliados; não realizamos o checkout.</p><p>Esta é a política preliminar de desenvolvimento. A identificação do responsável e seu canal de privacidade serão confirmados antes do lançamento público.</p></div>',{noindex:true}));
    if(p.startsWith('/api/devices/'))return await deviceAPI(req,env,p);

@@ -1,0 +1,109 @@
+import {providerKeys,textField,integer,inWindow} from './domain.js';
+import {observationInput} from './intelligence.js';
+import {storeObservation} from './catalog.js';
+const first=(db,s,...p)=>db.prepare(s).bind(...p).first();
+const all=async(db,s,...p)=>(await db.prepare(s).bind(...p).all()).results;
+const run=(db,s,...p)=>db.prepare(s).bind(...p).run();
+const known=Object.freeze({
+ shopee:{mode:'authorized_import',docs:'https://affiliate.shopee.com.br/',note:'API de afiliados depende da elegibilidade e do esquema oficial da conta.'},
+ 'mercado-livre':{mode:'authorized_import',docs:'https://developers.mercadolivre.com.br/crie-uma-aplicacao-no-mercado-livre',note:'API de afiliados indisponível segundo documentação pública; usar dados e links obtidos pelos meios permitidos.'},
+ amazon:{mode:'authorized_import',docs:'https://associados.amazon.com.br/help/operating/policies',note:'Rastreamento de preços exige aprovação específica; não persistir catálogo, usar IA ou publicar sem autorização adequada.'},
+ magalu:{mode:'authorized_import',docs:'https://www.magazinevoce.com.br/',note:'Não foi confirmado endpoint de afiliados público; importar apenas material permitido.'},
+ lomadee:{mode:'catalog_api',docs:'https://docs.lomadee.com.br/api-reference/affiliate/products/all',note:'Endpoint oficial de catálogo; requer products:read, condições de retenção e aprovação comercial.'}
+});
+export const providerCapabilities=()=>providerKeys.map(id=>({id,...known[id]}));
+export async function requireHistoryPolicy(db,provider){
+ const p=await first(db,"SELECT * FROM provider_policies WHERE provider=?",provider);
+ if(!p?.catalog||!p?.history_allowed||!p?.verified_at||!p?.evidence)throw Error('Confirme permissão de catálogo e histórico');
+ return p;
+}
+const string=v=>typeof v==='string'?v:'';
+function normalizedForm(item,provider,simulation,now){
+ if(!item||typeof item!=='object'||Array.isArray(item))throw Error('Registro inválido');
+ if(item.provider!==provider)throw Error('Provedor inválido');
+ const form=new URLSearchParams();
+ for(const k of ['external_id','variant','title','category','merchant','condition','source_ref','observed_at','price_cents','shipping_cents','coupon','expires_at','rating','review_count','seller_rating','facts','caveats','benefit_grade','benefit_evidence','feature_grade','feature_evidence']){
+  const v=item[k];if(v!==undefined&&v!==null){if(typeof v!=='string'&&typeof v!=='number')throw Error('Campo inválido');form.set(k,String(v));}
+ }
+ form.set('provider',provider);form.set('evidence_kind',simulation?'simulation':'manual_authorized');if(item.available===true||item.available===1)form.set('available','on');if(![true,false,1,0].includes(item.available))throw Error('Estoque inválido');
+ observationInput(form,{simulation,now});return form;
+}
+export async function importBatch(db,provider,items,{actor,simulation,now=new Date()}){
+ if(!providerKeys.includes(provider)||!Array.isArray(items)||items.length<1||items.length>20)throw Error('Lote inválido (1 a 20 registros)');
+ if(!simulation)await requireHistoryPolicy(db,provider);
+ // Validate every item before the first write. Individual observations remain immutable; duplicates are counted.
+ const forms=items.map(item=>normalizedForm(item,provider,simulation,now));
+ let imported=0,duplicates=0;
+ for(const form of forms){try{await storeObservation(db,form,{actor,simulation,now});imported++;}catch(e){if(/UNIQUE constraint failed/i.test(String(e)))duplicates++;else throw e;}}
+ return {imported,duplicates};
+}
+async function readJson(response){
+ if(!response.ok)throw Error('provider_http_'+response.status);
+ const reader=response.body?.getReader();if(!reader)throw Error('provider_empty');const chunks=[];let size=0;
+ try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>512000){await reader.cancel();throw Error('provider_response_limit');}chunks.push(value);}}finally{reader.releaseLock();}
+ const bytes=new Uint8Array(size);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length;}return JSON.parse(new TextDecoder().decode(bytes));
+}
+export function normalizeLomadee(body,now=new Date()){
+ if(!Array.isArray(body?.data))throw Error('provider_schema');
+ const result=[];
+ for(const p of body.data.slice(0,20)){
+  if(p.available!==true||typeof p.name!=='string'||typeof p.organizationId!=='string'||!p.id)continue;
+  for(const o of (Array.isArray(p.options)?p.options:[])){
+   if(result.length>=20)return result;
+   if(o.available!==true||!o.id||typeof o.seller!=='string'||!o.seller||!Array.isArray(o.pricing)||o.pricing.length!==1)continue;
+   // The official schema defines prices in cents. Multiple pricing options are ambiguous, not collapsed to a minimum.
+   const price=o.pricing[0]?.price;if(!Number.isSafeInteger(price)||price<1||price>100000000)continue;
+   const cats=Array.isArray(o.categories)?o.categories.filter(c=>typeof c==='string'):[];const category=cats.at(-1)||'Não classificado';
+   // No inferred free shipping, ratings, seller trust, condition, or promotional discount.
+   result.push({provider:'lomadee',external_id:(p.organizationId+':'+p.id).slice(0,120),variant:String(o.id).slice(0,120),title:p.name.slice(0,180),category:category.slice(0,100),merchant:o.seller.slice(0,120),condition:'new',source_ref:('lomadee:catalog:'+p.organizationId+':'+p.id+':'+o.id).slice(0,300),observed_at:now.toISOString(),price_cents:price,shipping_cents:null,available:true,caveats:'Frete e condição não verificados; revisar antes de publicar.'});
+  }
+ }
+ return result;
+}
+export async function searchLomadee(apiKey,query,fetcher=fetch,now=new Date()){
+ if(typeof apiKey!=='string'||!apiKey||apiKey.length>512)throw Error('provider_credentials_missing');
+ query=textField(query,2,100,'Busca');
+ const url=new URL('https://api.lomadee.com.br/affiliate/products');url.searchParams.set('search',query);url.searchParams.set('limit','10');url.searchParams.set('isAvailable','true');
+ const res=await fetcher(url.toString(),{headers:{'x-api-key':apiKey,accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(12000)});
+ return normalizeLomadee(await readJson(res),now);
+}
+export async function runLomadee(db,env,query,actor,now=new Date(),fetcher=fetch){
+ // No real API call without an explicit activation, documented permission and operating window.
+ if(env.APP_ENV!=='production'||env.LOMADEE_ENABLED!=='true'||!env.LOMADEE_API_KEY)throw Error('Integração desativada');
+ await requireHistoryPolicy(db,'lomadee');
+ if(!inWindow(await first(db,'SELECT * FROM settings WHERE id=1'),now))throw Error('Fora da janela operacional');
+ query=textField(query,2,100,'Busca');const id=crypto.randomUUID(),at=now.toISOString();
+ const r=await run(db,"INSERT INTO provider_runs(id,provider,query,started_at,status) SELECT ?,'lomadee',?,?,'running' WHERE NOT EXISTS(SELECT 1 FROM provider_runs WHERE provider='lomadee' AND started_at>?)",id,query,at,new Date(now.getTime()-15*60000).toISOString());
+ if(r.meta.changes!==1)throw Error('Limite de coleta: aguarde 15 minutos');
+ try{const items=await searchLomadee(env.LOMADEE_API_KEY,query,fetcher,now);
+  const result=items.length?await importBatch(db,'lomadee',items,{actor,simulation:false,now}):{imported:0,duplicates:0};
+  await run(db,"UPDATE provider_runs SET finished_at=?,status='done',imported=?,skipped=? WHERE id=?",new Date().toISOString(),result.imported,result.duplicates,id);return result;
+ }catch(e){await run(db,"UPDATE provider_runs SET status='failed',finished_at=?,error_code=? WHERE id=?",new Date().toISOString(),/^provider_http_\d{3}$/.test(e.message)?e.message:'provider_failure',id);throw Error('Falha de coleta; consulte o estado da integração');}
+}
+export function verifiedHostUrl(raw,hosts){
+ if(typeof raw!=='string'||raw.length>1200)return null;
+ try{const u=new URL(raw);const allowed=hosts.split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);if(u.protocol!=='https:'||u.username||u.password||u.port||!allowed.includes(u.hostname.toLowerCase()))return null;return u.href;}catch{return null;}
+}
+export async function saveAffiliateLink(db,oid,url,source,actor,now=new Date()){
+ const o=await first(db,"SELECT l.provider,o.evidence_kind FROM price_observations o JOIN listings l ON l.id=o.listing_id WHERE o.id=?",oid);
+ if(!o||o.evidence_kind!=='manual_authorized')throw Error('Observação inválida');
+ const p=await first(db,'SELECT * FROM provider_policies WHERE provider=?',o.provider);
+ const href=verifiedHostUrl(url,p?.affiliate_hosts??'');
+ if(!p?.links||!p?.channel_allowed||!p?.verified_at||!href)throw Error('Confirme permissões e domínio do link');
+ source=textField(source,3,300,'Origem');
+ await db.batch([db.prepare("INSERT INTO affiliate_links(observation_id,url,verified_at,source_ref,reviewer) VALUES(?,?,?,?,?) ON CONFLICT(observation_id) DO UPDATE SET url=excluded.url,verified_at=excluded.verified_at,source_ref=excluded.source_ref,reviewer=excluded.reviewer").bind(oid,href,now.toISOString(),source,actor),db.prepare('INSERT INTO audit_log(id,actor,action,entity) VALUES(?,?,?,?)').bind(crypto.randomUUID(),actor,'affiliate.link.verify',oid)]);
+}
+export async function verifyEquivalence(db,listingId,key,evidence,actor,now=new Date()){
+ key=textField(key,3,120,'Identidade equivalente');if(!/^[a-zA-Z0-9:_-]+$/.test(key))throw Error('Identidade inválida');
+ evidence=textField(evidence,5,500,'Evidência');
+ await run(db,"INSERT INTO equivalence_keys(listing_id,equivalence_key,evidence,verified_at,reviewer) VALUES(?,?,?,?,?) ON CONFLICT(listing_id) DO UPDATE SET equivalence_key=excluded.equivalence_key,evidence=excluded.evidence,verified_at=excluded.verified_at,reviewer=excluded.reviewer",listingId,key,evidence,now.toISOString(),actor);
+}
+export async function compareEquivalent(db,now=new Date()){
+ const rows=await all(db,`SELECT e.equivalence_key,l.id,l.title,l.provider,l.variant,l.condition,o.price_cents+o.shipping_cents total,o.observed_at,o.evidence_kind
+ FROM equivalence_keys e JOIN listings l ON l.id=e.listing_id JOIN price_observations o ON o.listing_id=l.id
+ WHERE o.available=1 AND o.shipping_cents IS NOT NULL AND o.observed_at>=? AND o.observed_at<=? AND (o.expires_at IS NULL OR o.expires_at>?)
+ AND o.id=(SELECT p.id FROM price_observations p WHERE p.listing_id=l.id AND p.evidence_kind=o.evidence_kind ORDER BY p.observed_at DESC LIMIT 1)
+ ORDER BY e.equivalence_key,total LIMIT 200`,new Date(now.getTime()-6*3600000).toISOString(),now.toISOString(),now.toISOString());
+ const groups=new Map();for(const r of rows){const key=JSON.stringify([r.equivalence_key,r.condition,r.evidence_kind]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(r);}
+ return [...groups.values()].filter(xs=>new Set(xs.map(x=>x.provider)).size>=2);
+}
