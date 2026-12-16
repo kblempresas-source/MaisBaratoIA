@@ -9,7 +9,7 @@ export async function browserSmoke(origin,authenticated){
    await context.route('**/*',route=>{
     const url=new URL(route.request().url());
     if(url.origin===origin)return route.continue();
-    if(url.hostname==='chat.whatsapp.com'&&url.protocol==='https:')return route.fulfill({status:200,contentType:'text/html',body:'<h1>Convite sintético interceptado</h1>'});
+    if(url.hostname==='chat.whatsapp.com'&&url.protocol==='https:')return route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:'<!doctype html><meta charset="utf-8"><h1>Convite sintético interceptado</h1>'});
     return route.abort();
    });
    const page=await context.newPage();
@@ -36,7 +36,7 @@ export async function browserSmoke(origin,authenticated){
      await page.waitForURL(origin+'/admin?saved=1');
      await check('/');
      // Test the local 303 and exact Location without letting Chromium follow an external redirect.
-     await page.route(origin+'/entrar/tecnologia',async route=>{const r=await route.fetch({maxRedirects:0});assert.equal(r.status(),303);assert.equal(r.headers().location,'https://chat.whatsapp.com/fixture-only-1234');await route.fulfill({status:200,contentType:'text/html',body:'<h1>Convite sintético interceptado</h1>'});});
+     await page.route(origin+'/entrar/tecnologia',async route=>{const r=await route.fetch({maxRedirects:0});assert.equal(r.status(),303);assert.equal(r.headers().location,'https://chat.whatsapp.com/fixture-only-1234');await route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:'<!doctype html><meta charset="utf-8"><h1>Convite sintético interceptado</h1>'});});
      await page.locator('form[action="/entrar/tecnologia"] button').click();
      assert.equal(await page.locator('h1').innerText(),'Convite sintético interceptado');
     }

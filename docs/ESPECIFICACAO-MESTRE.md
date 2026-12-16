@@ -654,3 +654,6 @@ Propostas técnicas a validar: stack, domínio, 18 nomes e defaults de grupos, c
 limiares históricos, cadência, orçamento, metas do piloto, arquitetura de dados, níveis de serviço e roadmap.
 Nenhuma credencial foi conectada, nenhuma comunidade criada e nenhuma implantação executada nesta
 especificação.
+
+## Operação rápida — 0.19.0
+Login único admin/senha, Access e MFA não obrigatórios. Configuração de produção padrão Worker maisbarato-ia, D1 maisbarato-ia-db e rate namespace 18374029 (alterável caso conflite). Gerador exige somente MB_D1_ID real quando nomes padrão são usados. Após acesso Cloudflare autorizado: criar D1, gerar config, aplicar migrations com npm run db:production, publicar com npm run deploy:production, definir ADMIN_PASSWORD como secret. Não executar remotamente sem autorização. /admin/setup centraliza endereço público, responsável, contato de privacidade e abertura/pausa da landing em D1, sem redeploy. Ativação exige pelo menos uma comunidade confirmada; integrações externas e transporte continuam independentes, não habilitados. Domínio posterior: vincular ao mesmo Worker e atualizar endereço público pelo painel. Não criar homologação nem novas auditorias extensas como condição do piloto. Verificação essencial automatizada permanece.

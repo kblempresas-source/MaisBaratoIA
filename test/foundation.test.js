@@ -6,7 +6,7 @@ import {inviteUrl,inWindow,publicEligible,campaignKey} from '../src/domain.js';
 import worker from '../src/worker.js';
 function fixture(){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');
- for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql','0010_review_queue.sql','0011_commercial_priority.sql','0012_lomadee_api.sql','0013_lomadee_reconciliation.sql','0014_admin_sessions.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
+ for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql','0010_review_queue.sql','0011_commercial_priority.sql','0012_lomadee_api.sql','0013_lomadee_reconciliation.sql','0014_admin_sessions.sql','0015_site_settings.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
  const prepare=sql=>({bind(...args){return {first:async()=>sqlite.prepare(sql).get(...args)??null,all:async()=>({results:sqlite.prepare(sql).all(...args)}),run:async()=>({meta:{changes:sqlite.prepare(sql).run(...args).changes}})};}});
  const DB={prepare,async batch(stmts){sqlite.exec('BEGIN');try{const out=[];for(const s of stmts)out.push(await s.run());sqlite.exec('COMMIT');return out;}catch(e){sqlite.exec('ROLLBACK');throw e;}}};
  const env={DB,APP_ENV:'dev',AUTH_MODE:'access',ACCESS_AUD:'test-aud',ADMIN_EMAILS:'admin@example.test'};
@@ -272,4 +272,21 @@ test('login produção exige secret e limitador, sem credencial padrão',async()
  f.env.ANALYTICS_LIMIT={limit:async()=>({success:false})};
  const r=await f.call('/admin/login',{method:'POST',headers:{origin:'https://example.test','content-type':'application/x-www-form-urlencoded','CF-Connecting-IP':'192.0.2.1'},body:new URLSearchParams(data)});
  assert.equal(r.status,429);
+});
+
+test('configuração da landing sem redeploy: publicar, domínio, pausar e proteger edição',async()=>{
+ const f=fixture();f.env.APP_ENV='production';
+ const form={version:'0',public_origin:'https://maisbarato.example.test',controller_name:'Empresa teste',privacy_contact:'privacy@example.test',published:'on'};
+ assert.equal((await f.post('/admin/setup/site',form,f.admin)).status,400);
+ assert.equal((await f.post('/admin/setup/site',form,{})).status,403);
+ f.sqlite.exec("UPDATE communities SET status='active',invite_verified=1,admins_confirmed=1,invite_url='https://chat.whatsapp.com/fixture-only-1234' WHERE slug='tecnologia'");
+ assert.equal((await f.post('/admin/setup/site',form)).status,303);
+ assert.match(await(await f.call('/')).text(),/entrar\/tecnologia/);
+ assert.match(await(await f.call('/sitemap.xml')).text(),/maisbarato\.example\.test/);
+ assert.match(await(await f.call('/privacidade')).text(),/privacy@example\.test/);
+ assert.equal((await f.post('/admin/setup/site',form)).status,409);
+ assert.equal((await f.post('/admin/setup/site',{...form,version:'1',public_origin:'https://novo.example.test',published:''})).status,303);
+ assert.equal((await f.call('/sitemap.xml')).status,404);
+ assert.equal((await f.post('/entrar/tecnologia',{})).status,404);
+ assert.doesNotMatch(await(await f.call('/')).text(),/entrar\/tecnologia/);
 });

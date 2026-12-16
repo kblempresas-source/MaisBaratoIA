@@ -1,6 +1,9 @@
 # Estado atual — 16/12/2026
 
-## Checkpoint vigente — 0.18.0
+## Checkpoint vigente — 0.19.0
+Configuração pública editável pelo painel, migration 0015, defaults de implantação e scripts. CI 0.18.0 foundation e Windows aprovados; runtime login funcionou, falha de charset do HTML fictício no smoke corrigida. CI 0.19.0 a conferir. Nenhum deploy remoto. Próxima etapa: configuração Cloudflare e primeiro provedor elegível, transporte real ainda não implementado.
+
+## Checkpoint anterior — 0.18.0
 Login simples padrão, sem Access/MFA obrigatório, conforme decisão do titular. Migration 0014, sessão sete dias e logout. CI 0.17.0 foundation/Windows aprovados; browser falhou após redirect externo, ajuste do teste para interceptar o 303 local sem rede externa. CI 0.18.0 a verificar. Nenhum deploy. Priorizar piloto e configuração, não auditorias repetitivas.
 
 ## Checkpoint anterior — 0.17.0
@@ -87,3 +90,6 @@ O titular decidiu não manter ambiente Cloudflare de homologação separado. Est
 
 ## Decisão vigente 16/12/2026 — operação rápida (0.18.0)
 O titular solicitou login básico, sem etapas extras de segurança. Login padrão: usuário fixo admin, ADMIN_PASSWORD como secret (mínimo 12 caracteres, sem senha padrão), sessão de sete dias e botão Sair. Nenhum cadastro de usuários, MFA ou Cloudflare Access obrigatório. Access/RBAC anterior fica opcional apenas quando AUTH_MODE=access explicitamente configurado, para compatibilidade, não é requisito de implantação. Proteções essenciais automáticas: HTTPS em produção, cookie HttpOnly/Secure/SameSite, sessão revogável, proteção de origem e limitação de tentativas reutilizando ANALYTICS_LIMIT já previsto. Definir senha uma única vez via painel Cloudflare ou wrangler secret put ADMIN_PASSWORD --config wrangler.production.jsonc; não enviar senha por chat/Git. Para desenvolvimento local usar .dev.vars ignorado. A decisão substitui requisitos anteriores de Access/MFA e evita verificações manuais redundantes; não altera permissões externas de afiliados e WhatsApp. Não realizar novo ciclo de auditoria extensa como pré-requisito para piloto; testes automatizados essenciais continuam.
+
+## Operação rápida — 0.19.0
+Login único admin/senha, Access e MFA não obrigatórios. Configuração de produção padrão Worker maisbarato-ia, D1 maisbarato-ia-db e rate namespace 18374029 (alterável caso conflite). Gerador exige somente MB_D1_ID real quando nomes padrão são usados. Após acesso Cloudflare autorizado: criar D1, gerar config, aplicar migrations com npm run db:production, publicar com npm run deploy:production, definir ADMIN_PASSWORD como secret. Não executar remotamente sem autorização. /admin/setup centraliza endereço público, responsável, contato de privacidade e abertura/pausa da landing em D1, sem redeploy. Ativação exige pelo menos uma comunidade confirmada; integrações externas e transporte continuam independentes, não habilitados. Domínio posterior: vincular ao mesmo Worker e atualizar endereço público pelo painel. Não criar homologação nem novas auditorias extensas como condição do piloto. Verificação essencial automatizada permanece.

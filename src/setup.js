@@ -1,10 +1,12 @@
 import {canonicalOrigin,privacyConfig,launchReady} from './launch.js';
 import {page} from './views.js';
 import {loginConfigured} from './auth.js';
+import {siteSettings,publicEnvironment,siteForm} from './site-settings.js';
 import {escapeHtml as e,publicEligible} from './domain.js';
 const first=(db,s,...p)=>db.prepare(s).bind(...p).first();
 const all=async(db,s,...p)=>(await db.prepare(s).bind(...p).all()).results;
 export async function setupData(env){
+ const site=await siteSettings(env);env=await publicEnvironment(env);
  const db=env.DB;
  const [s,groups,policies,devices]=await Promise.all([first(db,'SELECT * FROM settings WHERE id=1'),all(db,'SELECT * FROM communities'),all(db,'SELECT * FROM provider_policies ORDER BY provider'),all(db,"SELECT state,last_seen FROM devices WHERE state IN('active','paused')")]);
  const linked=groups.filter(publicEligible).length;
@@ -22,10 +24,10 @@ export async function setupData(env){
  ['Desktop Agent','Dispositivo ativo registrado; transporte atual é apenas simulação',devices.some(d=>d.state==='active'&&d.last_seen),'/admin/devices'],
  ['Transporte comercial real','Não implementado. Não há autorização comprovada de modalidade nem teste real',false,'/admin/queue']
  ];
- return {checks,linked,policies:policies.map(p=>({provider:p.provider,verified:Boolean(p.verified_at&&p.evidence),catalog:Boolean(p.catalog),links:Boolean(p.links),reports:Boolean(p.reports),history:Boolean(p.history_allowed),channel:Boolean(p.channel_allowed)})),published:launchReady(env)};
+ return {site,checks,linked,policies:policies.map(p=>({provider:p.provider,verified:Boolean(p.verified_at&&p.evidence),catalog:Boolean(p.catalog),links:Boolean(p.links),reports:Boolean(p.reports),history:Boolean(p.history_allowed),channel:Boolean(p.channel_allowed)})),published:launchReady(env)};
 }
-export function setupPage(d){
+export function setupPage(d,origin=''){
  const cards=d.checks.map(([title,description,ok,href])=>'<article class="card"><div class="row"><h3>'+e(title)+'</h3><span class="pill">'+(ok?'Registrado':'Pendente')+'</span></div><p class="muted">'+e(description)+'</p>'+(href?'<a href="'+e(href)+'">Abrir configuração →</a>':'<p class="fine">Configuração protegida na Cloudflare; não inserir segredos no painel.</p>')+'</article>').join('');
  const providers=d.policies.map(p=>'<article class="card"><h3>'+e(p.provider)+'</h3><p>'+e(p.verified?'Política registrada':'Sem política registrada')+'</p><p class="fine">'+['catalog','links','reports','history','channel'].map(k=>e(({catalog:'Catálogo',links:'Links',reports:'Relatórios',history:'Histórico',channel:'Canal'})[k])+': '+(p[k]?'registrado':'pendente')).join(' · ')+'</p></article>').join('');
- return page('Configuração inicial — MaisBarato IA','<p><a href="/admin">← Painel</a></p><h1>Configuração inicial</h1><p class="notice">Estado da configuração: '+(d.published?'landing liberada':'landing fechada')+'. Registrar um item não significa que a integração real foi testada. Nenhum valor de credencial é exibido.</p><div class="grid">'+cards+'</div><h2>Programas de afiliação</h2><div class="grid">'+providers+'</div><p><a href="/admin/commercial">Registrar permissões →</a></p>',{admin:true});
+ return page('Configuração inicial — MaisBarato IA','<p><a href="/admin">← Painel</a></p><h1>Configuração inicial</h1><p class="notice">Estado da configuração: '+(d.published?'landing liberada':'landing fechada')+'. Registrar um item não significa que a integração real foi testada. Nenhum valor de credencial é exibido.</p>'+siteForm(d.site,origin)+'<details class="card"><summary>Configurações complementares ('+d.checks.filter(x=>x[2]).length+'/'+d.checks.length+' registradas)</summary><div class="grid">'+cards+'</div></details><h2>Programas de afiliação</h2><div class="grid">'+providers+'</div><p><a href="/admin/commercial">Registrar permissões →</a></p>',{admin:true});
 }
