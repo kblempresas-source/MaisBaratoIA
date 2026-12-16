@@ -4,6 +4,8 @@ import {storeObservation,radar} from './catalog.js';
 import {radarPage} from './radar-view.js';
 import {enqueueSimulation,claimSimulation,finishSimulation,cancelSimulation,listSimulation} from './outbox.js';
 import {queuePage} from './queue-view.js';
+import {commercialAction,commercialData} from './commercial.js';
+import {commercialPage} from './commercial-view.js';
 const headers={'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",'x-content-type-options':'nosniff','referrer-policy':'no-referrer','permissions-policy':'camera=(), microphone=(), geolocation=()'};
 const html=(body,status=200,extra={})=>new Response(body,{status,headers:{...headers,...extra}});
 const error=(message,status=400)=>html(page('MaisBarato IA','<div class="error">'+String(message).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))+'</div><p><a href="/">Voltar à página inicial</a></p>',{noindex:true}),status);
@@ -47,6 +49,7 @@ async function recordCampaign(db,key){
 async function admin(req,env,ctx,url){
  const actor=await adminIdentity(env,ctx);if(!actor)return error('Acesso administrativo restrito.',403);
  const db=env.DB,p=url.pathname;
+ if(req.method==='GET'&&p==='/admin/commercial')return html(commercialPage(await commercialData(db)),200,{'x-robots-tag':'noindex, nofollow'});
  if(req.method==='GET'&&p==='/admin/queue')return html(queuePage(await listSimulation(db),['dev','homolog','test'].includes(env.APP_ENV),url.searchParams.has('saved')?'Ciclo simulado processado. Consulte os estados.':''),200,{'x-robots-tag':'noindex, nofollow'});
  if(req.method==='GET'&&p==='/admin/radar')return html(radarPage(await radar(db),env.APP_ENV!=='production'),200,{'x-robots-tag':'noindex, nofollow'});
  if(req.method==='GET'&&p==='/admin'){
@@ -55,6 +58,7 @@ async function admin(req,env,ctx,url){
  }
  if(req.method!=='POST')return error('Página não encontrada.',404);
  let f;try{f=await form(req);}catch{return error('Solicitação inválida.',400);}
+ if(p.startsWith('/admin/commercial/')){try{const ok=await commercialAction(db,p.slice('/admin/commercial/'.length),f,actor);return ok?redirect('/admin/commercial'):error('Registro duplicado, alterado ou transição inválida.',409);}catch(e){return error(/inválid|limite|Confirme/.test(e.message)?e.message:'Não foi possível registrar.',400);}}
  const versionRaw=f.get('version');let version;
  try{version=integer(versionRaw,0,2147483647,'Versão');}catch{return error('Versão inválida.');}
  try{
@@ -109,7 +113,7 @@ export default {
  async fetch(req,env,ctx){
   const url=new URL(req.url),p=url.pathname;
   try{
-   if(p==='/health'&&req.method==='GET'){await first(env.DB,'SELECT id FROM settings WHERE id=1');return new Response(JSON.stringify({ok:true,version:'0.3.0',commercial:false}),{headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});}
+   if(p==='/health'&&req.method==='GET'){await first(env.DB,'SELECT id FROM settings WHERE id=1');return new Response(JSON.stringify({ok:true,version:'0.4.0',commercial:false}),{headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});}
    if(p==='/robots.txt'&&req.method==='GET')return new Response(env.APP_ENV==='production'?'User-agent: *\nDisallow: /admin\nDisallow: /entrar/\n':'User-agent: *\nDisallow: /\n',{headers:{'content-type':'text/plain; charset=utf-8'}});
    if(p==='/privacidade'&&req.method==='GET')return html(page('Privacidade — MaisBarato IA','<h1>Privacidade e transparência</h1><div class="card"><p>Não exigimos cadastro para escolher uma comunidade. Nesta versão, registramos contagens agregadas de visitas e cliques por dia e código de campanha, sem coletar números de telefone ou conteúdo das conversas.</p><p>Ao entrar em um grupo, você será direcionado ao WhatsApp e estará sujeito às suas regras e políticas. Podemos receber comissões de afiliados; não realizamos o checkout.</p><p>Esta é a política preliminar de desenvolvimento. A identificação do responsável e seu canal de privacidade serão confirmados antes do lançamento público.</p></div>',{noindex:true}));
    if(p==='/admin'||p.startsWith('/admin/'))return await admin(req,env,ctx,url);

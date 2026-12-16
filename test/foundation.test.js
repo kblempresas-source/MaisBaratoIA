@@ -6,7 +6,7 @@ import {inviteUrl,inWindow,publicEligible,campaignKey} from '../src/domain.js';
 import worker from '../src/worker.js';
 function fixture(){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');
- for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
+ for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
  const prepare=sql=>({bind(...args){return {first:async()=>sqlite.prepare(sql).get(...args)??null,all:async()=>({results:sqlite.prepare(sql).all(...args)}),run:async()=>({meta:{changes:sqlite.prepare(sql).run(...args).changes}})};}});
  const DB={prepare,async batch(stmts){sqlite.exec('BEGIN');try{const out=[];for(const s of stmts)out.push(await s.run());sqlite.exec('COMMIT');return out;}catch(e){sqlite.exec('ROLLBACK');throw e;}}};
  const env={DB,APP_ENV:'dev',ACCESS_AUD:'test-aud',ADMIN_EMAILS:'admin@example.test'};
@@ -64,3 +64,16 @@ test('pausa ou alteração de comunidade cancela tarefa antes do claim',async()=
  f.sqlite.exec("UPDATE communities SET status='paused',version=version+1 WHERE slug='casa-utilidades'");
  assert.equal(await claimSimulation(f.env.DB,'dev',f.now),null);assert.equal(f.sqlite.prepare('SELECT status FROM publication_jobs').get().status,'cancelled');
 });
+
+import {commercialData,reserveAI,settleAI,markAIUncertain} from '../src/commercial.js';
+test('financeiro: aprovação, recebimento, reversão e deduplicação',async()=>{const f=fixture(),b={provider:'shopee',reference:'test-order',date:'2026-12-16',amount_cents:'1000',order_cents:'10000',source_ref:'fixture-report',attested:'on'};
+assert.equal((await f.post('/admin/commercial/commission',{...b,state:'received'})).status,409);
+assert.equal((await f.post('/admin/commercial/commission',{...b,state:'pending'})).status,303);
+assert.equal((await f.post('/admin/commercial/commission',{...b,state:'approved'})).status,303);
+assert.equal((await f.post('/admin/commercial/commission',{...b,state:'approved'})).status,409);
+assert.equal((await f.post('/admin/commercial/commission',{...b,state:'received'})).status,303);
+assert.equal((await f.post('/admin/commercial/expense',{reference:'energy-test',date:'2026-12-16',category:'energy',amount_cents:'200',note:'Fixture'})).status,303);
+let d=await commercialData(f.env.DB);assert.equal(d.sums.approved,1000);assert.equal(d.sums.received,1000);assert.equal(d.net,800);assert.equal(d.sums.pending,0);
+assert.equal((await f.post('/admin/commercial/commission',{...b,state:'reversed'})).status,303);d=await commercialData(f.env.DB);assert.equal(d.sums.approved,0);assert.equal(d.net,-200);assert.equal(d.sums.received,1000);});
+test('política exige evidência e financeiro protegido',async()=>{const f=fixture();assert.equal((await f.call('/admin/commercial')).status,403);assert.equal((await f.call('/admin/commercial',{},f.admin)).status,200);assert.equal((await f.post('/admin/commercial/policy',{provider:'shopee',version:'1',catalog:'on'})).status,400);assert.equal((await f.post('/admin/commercial/policy',{provider:'shopee',version:'1',catalog:'on',verified_at:'2026-12-16',evidence:'fixture'})).status,303);});
+test('reserva IA bloqueia concorrência, custo incerto e extrapolação',async()=>{const f=fixture(),now=new Date('2026-12-16T13:00:00Z');assert.equal(await reserveAI(f.env.DB,'a',30,now),false);f.sqlite.exec('UPDATE settings SET enabled=1,monthly_budget_cents=100');assert.equal(await reserveAI(f.env.DB,'a',60,now),true);assert.equal(await reserveAI(f.env.DB,'b',50,now),false);assert.equal(await markAIUncertain(f.env.DB,'a'),true);assert.equal(await reserveAI(f.env.DB,'b',50,now),false);assert.equal(await settleAI(f.env.DB,'a',20),true);assert.equal(await reserveAI(f.env.DB,'b',50,now),true);assert.equal(await settleAI(f.env.DB,'b',90),true);assert.equal(await reserveAI(f.env.DB,'c',1,now),false);});
