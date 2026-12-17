@@ -13,7 +13,7 @@ const known=Object.freeze({
  shopee:{mode:'authorized_import',docs:'https://affiliate.shopee.com.br/',note:'API de afiliados depende da elegibilidade e do esquema oficial da conta.'},
  'mercado-livre':{mode:'authorized_import',docs:'https://developers.mercadolivre.com.br/crie-uma-aplicacao-no-mercado-livre',note:'API de afiliados indisponível segundo documentação pública; usar dados e links obtidos pelos meios permitidos.'},
  amazon:{mode:'authorized_import',docs:'https://associados.amazon.com.br/help/operating/policies',note:'Rastreamento de preços exige aprovação específica; não persistir catálogo, usar IA ou publicar sem autorização adequada.'},
- magalu:{mode:'authorized_import',docs:'https://www.magazinevoce.com.br/',note:'Não foi confirmado endpoint de afiliados público; importar apenas material permitido.'},
+ magalu:{mode:'authorized_import',docs:'https://ia.magalu.com.br/static/link.html',note:'API oficial de links testada; entrada de seleções promocionais autorizadas. Não é API de descoberta de catálogo.'},
  lomadee:{mode:'catalog_api',docs:'https://docs.lomadee.com.br/api-reference/affiliate/products/all',note:'Endpoint oficial de catálogo; requer products:read, condições de retenção e aprovação comercial.'}
 });
 export const providerCapabilities=()=>providerKeys.map(id=>({id,...known[id]}));
