@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Consultar marcas complementares e canal WhatsApp sem gerar links
+      - name: Consultar marcas complementares do canal ativo candidato
         env:
           LOMADEE_API_KEY: ${{ secrets.LOMADEE_API_KEY }}
         run: node scripts/lomadee-brands-readonly.mjs

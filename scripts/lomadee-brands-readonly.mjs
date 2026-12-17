@@ -10,8 +10,8 @@ async function get(path,params={}){
 }
 const clean=x=>String(x??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const exclude=b=>[b.name,b.slug,b.site].some(s=>/(shopee|mercadolivre|mercadolibre|amazon|magalu|magazineluiza|magazinevoce)/.test(clean(s)));
-const channels=await get('/affiliate/channels');const ch=channels?.data.filter(x=>x.active===true&&clean(x.name)==='maisbaratoiawhatsapp')??[];
-console.log('Canal WhatsApp correspondente e ativo: '+ch.length);
+const channels=await get('/affiliate/channels');const active=channels?.data.filter(x=>x.active===true)??[];const exact=active.filter(x=>clean(x.name)==='maisbaratoiawhatsapp');const ch=exact.length===1?exact:active.length===1?active:[]; console.log('Canais ativos retornados: '+active.length+'; correspondência nominal: '+exact.length+'; seleção apenas diagnóstica: '+ch.length);
+console.log('Canal ativo candidato (identidade não confirmada se nome divergir): '+ch.length);
 if(ch.length!==1)process.exit(1);
 const seen=new Set(),rows=[];let pages=0,total=null,complete=false;
 for(let page=1;page<=8;page++){
