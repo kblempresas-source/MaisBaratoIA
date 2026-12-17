@@ -34,9 +34,15 @@ export function analyze(current,prior,now=new Date()){
  const history=mature?{days:samples.length,median_cents:median,minimum_cents:samples[0],saving_pct:Math.floor(saving*1000)/10,positive:cost<median,historical_low:cost<samples[0]}:null;
  const parts={price:mature?Math.min(25,Math.round(saving*100)):0,benefit:current.benefit_grade??0,reviews:current.rating!=null&&current.review_count>0?Math.round(20*current.rating/5*Math.min(1,Math.log10(current.review_count+1)/2)):0,seller:current.seller_rating!=null?Math.round(15*current.seller_rating/5):0,features:current.feature_grade??0,conditions:current.available===1&&cost!==null&&(!current.expires_at||Date.parse(current.expires_at)>end)?5:0};
  const confidence=(mature?25:0)+(current.benefit_grade!=null?25:0)+(current.rating!=null&&current.review_count>0?20:0)+(current.seller_rating!=null?15:0)+(current.feature_grade!=null?10:0)+(cost!==null?5:0);
- const score=Object.values(parts).reduce((a,b)=>a+b,0);
+ const rawScore=Object.values(parts).reduce((a,b)=>a+b,0);
+ // Missing optional evidence is not a negative evaluation. For real offers, allow
+ // an independently justified value assessment to substitute for missing history.
+ // Sparse evidence cannot qualify for high-threshold premium groups by itself.
+ const documentedBenefit=current.evidence_kind==='manual_authorized'&&Number.isInteger(current.benefit_grade)&&current.benefit_grade>=15&&typeof current.benefit_evidence==='string'&&current.benefit_evidence.trim().length>=10;
+ const adjusted=!mature&&documentedBenefit&&confidence>=30&&confidence<100;
+ const score=adjusted?Math.min(confidence<60?80:95,Math.round(rawScore*100/confidence)):rawScore;
  const fresh=at<=end&&end-at<=6*3600000&&(!current.expires_at||Date.parse(current.expires_at)>end);
- return {score,confidence,parts,history,fresh,available:current.available===1,simulation:current.evidence_kind==='simulation',eligible:fresh&&current.available===1&&cost!==null&&confidence>=60};
+ return {score,rawScore,confidence,adjusted,parts,history,fresh,available:current.available===1,simulation:current.evidence_kind==='simulation',eligible:fresh&&current.available===1&&cost!==null&&(confidence>=60||adjusted)};
 }
 const list=s=>(s||'').split(',').map(v=>v.trim().toLocaleLowerCase('pt-BR')).filter(Boolean);
 export function matchCommunities(o,analysis,groups,global,now=new Date()){
