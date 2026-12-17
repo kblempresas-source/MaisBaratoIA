@@ -29,6 +29,7 @@ import {escapeHtml as e} from './domain.js';
 import {setupData,setupPage} from './setup.js';
 import {importCommissionReport} from './reports.js';
 import {commercialRanking,saveCommissionTerms} from './priority.js';
+import {autoAdCycle,autoAdRows,autoAdPanel} from './auto-ad-store.js';
 import {dailyDeskGroups,dailyDeskPage,prepareDailyDrafts,lookupDailyLomadee} from './daily-desk.js';
 import {dailyCoverage} from './daily-coverage.js';
 import {priorityPage} from './priority-view.js';
@@ -99,7 +100,7 @@ async function admin(req,env,ctx,url){
   const allowed=identity.role==='operator'&&(p.startsWith('/admin/communities/')||p.startsWith('/admin/campaigns/')||p==='/admin/radar/import'||p==='/admin/editorial'||p.startsWith('/admin/queue/'));
   if(!allowed)return error('Permissão insuficiente.',403);
  }
- if(req.method==='GET'&&p==='/admin/daily-desk')return html(dailyDeskPage(await dailyDeskGroups(db)),200,{'x-robots-tag':'noindex, nofollow','cache-control':'no-store'});
+ if(req.method==='GET'&&p==='/admin/daily-desk'){const g=await dailyDeskGroups(db);return html(dailyDeskPage(g,[],[],autoAdPanel(await autoAdRows(db),g,env.APP_ENV==='production'&&env.AUTO_HUNT_ENABLED==='true')),200,{'x-robots-tag':'noindex, nofollow','cache-control':'no-store'});}
  if(req.method==='GET'&&p==='/admin/priority'){const rows=await commercialRanking(db);return html(priorityPage(rows,await dailyCoverage(db,rows)),200,{'x-robots-tag':'noindex, nofollow'});}
  if(req.method==='GET'&&p==='/admin/setup')return html(setupPage(await setupData(env),url.origin),200,{'x-robots-tag':'noindex, nofollow'});
  if(req.method==='GET'&&p==='/admin/pipeline')return html(pipelinePage(await pipelineData(env)),200,{'x-robots-tag':'noindex, nofollow'});
@@ -122,7 +123,7 @@ async function admin(req,env,ctx,url){
  if(req.method!=='POST')return error('Página não encontrada.',404);
  let f;try{f=await form(req);}catch{return error('Solicitação inválida.',400);}
  if(p==='/admin/setup/site'){try{return await saveSiteSettings(env,f,actor)?redirect('/admin/setup'):error('Configuração alterada. Reabra o painel.',409);}catch(e){return error(/inválid|Configure/.test(e.message)?e.message:'Não foi possível salvar configuração.',400);}}
- if(p==='/admin/daily-desk'){try{const groups=await dailyDeskGroups(db);if(f.get('mode')==='search'){if(f.get('attested')!=='on')throw Error('Confirme consulta autorizada');return html(dailyDeskPage(groups,[],await lookupDailyLomadee(env,f.get('query'))),200,{'cache-control':'no-store','x-robots-tag':'noindex, nofollow'});}if(f.get('mode')!=='draft')throw Error('Modo inválido');return html(dailyDeskPage(groups,prepareDailyDrafts(f,groups)),200,{'cache-control':'no-store','x-robots-tag':'noindex, nofollow'});}catch(e){return error(/inválid|Confirme|Promoção|Cupom|duplicado|colunas|ofertas|indisponível|confirmadas/.test(e.message)?e.message:'Não foi possível preparar ofertas.',400);}}
+ if(p==='/admin/daily-desk'){try{const groups=await dailyDeskGroups(db);if(f.get('mode')==='auto'){await autoAdCycle(env);return redirect('/admin/daily-desk');}if(f.get('mode')==='search'){if(f.get('attested')!=='on')throw Error('Confirme consulta autorizada');return html(dailyDeskPage(groups,[],await lookupDailyLomadee(env,f.get('query'))),200,{'cache-control':'no-store','x-robots-tag':'noindex, nofollow'});}if(f.get('mode')!=='draft')throw Error('Modo inválido');return html(dailyDeskPage(groups,prepareDailyDrafts(f,groups)),200,{'cache-control':'no-store','x-robots-tag':'noindex, nofollow'});}catch(e){return error(/inválid|Confirme|Promoção|Cupom|duplicado|colunas|ofertas|indisponível|confirmadas/.test(e.message)?e.message:'Não foi possível preparar ofertas.',400);}}
  if(p==='/admin/priority'){try{return await saveCommissionTerms(db,f,actor)?redirect('/admin/priority'):error('Registro alterado.',409);}catch(e){return error(/inválid|Confirme|limite/.test(e.message)?e.message:'Não foi possível registrar condições.',400);}}
  if(p==='/admin/pipeline'){try{const summary=await pipelineCycle(env,actor);return html(pipelinePage(await pipelineData(env),summary));}catch{return error('Ciclo simulado indisponível.',403);}}
  if(p.startsWith('/admin/assisted/')){try{const action=p.slice('/admin/assisted/'.length);if(action==='enqueue'){const id=await enqueueAssisted(env,f,actor);return id?redirect('/admin/assisted'):error('Tarefa duplicada ou limite atingido.',409);}const result=await assistedAction(env,action,f,actor);if(!result)return error('Tarefa indisponível.',409);return action==='handoff'?html(assistedPage(await assistedRows(env),env,result)):redirect('/admin/assisted');}catch(e){return error(/Confirme|inválid|desativada|desatualizada|expirada|indisponível/.test(e.message)?e.message:'Não foi possível preparar entrega.',400);}}
@@ -208,12 +209,12 @@ async function admin(req,env,ctx,url){
  return redirect('/admin?saved=1');
 }
 export default {
- async scheduled(controller,env,ctx){ctx.waitUntil((async()=>scheduledCycle(await resolveLomadeeRegistry(env),new Date(controller.scheduledTime)))());},
+ async scheduled(controller,env,ctx){ctx.waitUntil((async()=>{const resolved=await resolveLomadeeRegistry(env),now=new Date(controller.scheduledTime);await autoAdCycle(resolved,now);await scheduledCycle(resolved,now);})());},
  async fetch(req,env,ctx){
   const url=new URL(req.url),p=url.pathname;
   try{
    if(['/', '/robots.txt','/sitemap.xml','/privacidade'].includes(p)||p.startsWith('/entrar/'))env=await publicEnvironment(env);
-   if(p==='/health'&&req.method==='GET'){if(!await first(env.DB,'SELECT id FROM settings WHERE id=1'))return error('Banco indisponível.',503);return new Response(JSON.stringify({ok:true,version:'0.40.0',commercial:false}),{headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});}
+   if(p==='/health'&&req.method==='GET'){if(!await first(env.DB,'SELECT id FROM settings WHERE id=1'))return error('Banco indisponível.',503);return new Response(JSON.stringify({ok:true,version:'0.41.0',commercial:false}),{headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});}
    if(p==='/robots.txt'&&req.method==='GET')return new Response(launchReady(env)?'User-agent: *\nDisallow: /admin\nDisallow: /api/\nDisallow: /entrar/\nSitemap: '+canonicalOrigin(env.PUBLIC_ORIGIN)+'/sitemap.xml\n':'User-agent: *\nDisallow: /\n',{headers:{'content-type':'text/plain; charset=utf-8'}});
    if(p==='/sitemap.xml'&&req.method==='GET')return launchReady(env)?new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>'+e(canonicalOrigin(env.PUBLIC_ORIGIN))+'/</loc></url></urlset>',{headers:{'content-type':'application/xml; charset=utf-8'}}):error('Não publicado.',404);
    if(p==='/favicon.svg'&&req.method==='GET')return new Response('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#12683a"/><path d="M14 43V21h7l11 13 11-13h7v22h-8V32l-10 11-10-11v11z" fill="#fff"/></svg>',{headers:{'content-type':'image/svg+xml','cache-control':'public,max-age=86400','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'"}});
