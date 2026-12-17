@@ -9,6 +9,7 @@ export async function browserSmoke(origin,authenticated){
    await context.route('**/*',route=>{
     const url=new URL(route.request().url());
     if(url.origin===origin)return route.continue();
+    if(url.hostname==='images.pexels.com')return route.fulfill({status:200,contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="#658d73"/></svg>'});
     if(url.hostname==='chat.whatsapp.com'&&url.protocol==='https:')return route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:'<!doctype html><meta charset="utf-8"><h1>Convite sintético interceptado</h1>'});
     return route.abort();
    });
@@ -22,6 +23,8 @@ export async function browserSmoke(origin,authenticated){
    };
    await check('/');
    assert.ok(await page.locator('.offer-card').isVisible());
+   assert.equal(await page.locator('.tech-hero .tech-strip').count(),1);
+   assert.equal(await page.locator('.tech-copy').evaluate(el=>getComputedStyle(el).textAlign),'center');
    assert.ok(await page.getByText('Oferta fictícia para ilustrar a experiência.',{exact:false}).isVisible());
    const layout=await page.evaluate(()=>({copy:document.querySelector('.tech-copy').getBoundingClientRect().toJSON(),offer:document.querySelector('.offer-scene').getBoundingClientRect().toJSON()}));
    if(width===1440)assert.ok(layout.offer.left>=layout.copy.right-2);else if(width===360)assert.ok(layout.offer.top>=layout.copy.bottom-2);
@@ -40,6 +43,7 @@ export async function browserSmoke(origin,authenticated){
      await form.getByRole('button').click();
      await page.waitForURL(origin+'/admin?saved=1');
      await check('/');
+     const photo=page.locator('.category-photo').first();await photo.scrollIntoViewIfNeeded();assert.match(await photo.getAttribute('src'),/images\.pexels\.com\/photos\/11857024/);await page.waitForFunction(()=>document.querySelector('.category-photo')?.naturalWidth>0);
      // Test the local 303 and exact Location without letting Chromium follow an external redirect.
      await page.route(origin+'/entrar/tecnologia',async route=>{const r=await route.fetch({maxRedirects:0});assert.equal(r.status(),303);assert.equal(r.headers().location,'https://chat.whatsapp.com/fixture-only-1234');await route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:'<!doctype html><meta charset="utf-8"><h1>Convite sintético interceptado</h1>'});});
      await page.locator('form[action="/entrar/tecnologia"] button').click();

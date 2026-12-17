@@ -34,3 +34,6 @@ Login único admin/senha, Access e MFA não obrigatórios. Configuração de pro
 
 ## Landing 0.20.0
 Visual tecnológico escuro exclusivo da página pública, vitrine 3D em SVG/CSS e exemplo fictício explícito; animações respeitam redução de movimento. Grupos reais continuam controlados pelo painel. Nenhuma oferta ou envio real é inferido. Atualizações do Worker reutilizam D1 e secrets.
+
+## Landing 0.21.0
+Hero centralizado, faixa de benefícios interna e fotos por categoria com licença Pexels e fonte em IMAGENS-LANDING.md. Grupos e links permanecem no D1, sem alteração. Mensagens temporárias de 24h foram configuradas pelo titular no WhatsApp; validade e histórico continuam independentes no sistema.

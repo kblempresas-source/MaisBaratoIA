@@ -1,5 +1,9 @@
 # Estado atual
 
+## 0.21.0 — refinamento visual (17/12/2026)
+Hero com textos centralizados e oferta 3D à direita no desktop, radar decorativo à esquerda e faixa de benefícios integrada. Mobile empilhado, CTA central. 18 imagens Pexels distintas, paletas por tema, carregamento tardio, fontes documentadas em IMAGENS-LANDING.md e fallback visual. CSP restrita à landing para imagens Pexels; política de privacidade atualizada. Usuário confirmou nove grupos criados e convites cadastrados, mensagens temporárias 24h (configuração WhatsApp externa; não verificada pelo sistema). D1 e regras preservados. CI/deploy a conferir. Comercial real ainda pendente.
+
+
 ## 0.20.0 — landing tecnológica (17/12/2026)
 Hero em duas colunas com vitrine 3D ilustrativa de fone, animações CSS, identidade escura/verde, agentes de IA, comunidades, fluxo e CTA. Oferta fictícia claramente identificada, sem link de compra, não representa promoção real. Mobile responsivo e reduced-motion. Painel administrativo, D1, convites, campanhas e lógica comercial preservados. Workflow de atualização mantém variáveis e secrets existentes; não cria novo ambiente. CI/deploy a conferir.
 

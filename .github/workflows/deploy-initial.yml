@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Testes essenciais
+      - name: Testes essenciais (landing 0.21.0)
         run: npm run check && npm test
       - name: Conferir configurações e destino
         run: node scripts/deploy-preflight.mjs
