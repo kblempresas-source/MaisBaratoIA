@@ -1,5 +1,6 @@
-import {providerKeys,textField} from './domain.js';
+import {providerKeys,textField,integer} from './domain.js';
 import {lomadeeOrganizations,lomadeePriceUnits} from './lomadee-scope.js';
+import {classifyLomadee} from './lomadee-product.js';
 const methods=Object.freeze({
  lomadee:{primary:'API oficial',alternative:'Portal autorizado / importação'},
  shopee:{primary:'Portal assistido (API pendente)',alternative:'API oficial quando liberada'},
@@ -21,7 +22,13 @@ export function assistedOffer(f,now=new Date()){
  const price_cents=Number(whole)*100+Number(decimal.padEnd(2,'0'));
  if(!Number.isSafeInteger(price_cents)||price_cents<1||price_cents>100000000)throw Error('Preço inválido');
  const condition=f.get('condition');if(!['new','used','refurbished'].includes(condition))throw Error('Condição inválida');
- return {provider,external_id:textField(f.get('external_id'),1,120,'Código'),variant:textField(f.get('variant'),1,120,'Variante'),title:textField(f.get('title'),2,180,'Título'),category:textField(f.get('category'),2,100,'Categoria'),merchant:textField(f.get('merchant'),1,120,'Loja'),condition,source_ref:'portal_assistido: '+u.href,observed_at:now.toISOString(),price_cents,available:true,facts:textField(f.get('facts')||'',0,800,'Características'),caveats:textField(f.get('caveats')||'',0,800,'Ressalvas')};
+ const title=textField(f.get('title'),2,180,'Título'),original=textField(f.get('category')||'',0,100,'Categoria');
+ const derived=classifyLomadee(title,original?[original]:[]);
+ const internal=derived?.category_source==='title_rule'&&(!original||original.toLocaleLowerCase('pt-BR')===derived.category.toLocaleLowerCase('pt-BR'))?derived:null;
+ const category=internal?.category||textField(original,2,100,'Categoria');
+ const benefit_grade=f.get('benefit_grade')?integer(f.get('benefit_grade'),0,25,'Custo-benefício'):null;
+ const benefit_evidence=textField(f.get('benefit_evidence')||'',benefit_grade===null?0:10,400,'Evidência de custo-benefício');
+ return {provider,benefit_grade,benefit_evidence,...(internal?{category_original:original,category_source:'title_rule',classification_evidence:internal.classification_evidence,category_segment:internal.segment}:{}),external_id:textField(f.get('external_id'),1,120,'Código'),variant:textField(f.get('variant'),1,120,'Variante'),title,category,merchant:textField(f.get('merchant'),1,120,'Loja'),condition,source_ref:'portal_assistido: '+u.href,observed_at:now.toISOString(),price_cents,available:true,facts:textField(f.get('facts')||'',0,800,'Características'),caveats:textField(f.get('caveats')||'',0,800,'Ressalvas')};
 }
 export async function hybridData(env){
  const rows=(await env.DB.prepare('SELECT name,organization_id,channel_matched,sample_unit,sample_evidence,matched_at FROM lomadee_brands ORDER BY name').bind().all()).results;
