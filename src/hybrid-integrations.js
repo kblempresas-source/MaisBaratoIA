@@ -6,7 +6,7 @@ const methods=Object.freeze({
  shopee:{primary:'Portal assistido (API pendente)',alternative:'API oficial quando liberada'},
  'mercado-livre':{primary:'Portal assistido',alternative:'Feed ou exportação autorizada'},
  amazon:{primary:'Portal / SiteStripe quando permitido',alternative:'API ou exportação autorizada'},
- magalu:{primary:'Portal assistido',alternative:'Exportação autorizada'}
+ magalu:{primary:'API oficial de links em lote (controle desativado por padrão)',alternative:'Listas oficiais de códigos / portal assistido'}
 });
 export const integrationMethods=()=>providerKeys.map(id=>({id,...methods[id]}));
 export function assistedOffer(f,now=new Date()){
