@@ -175,14 +175,17 @@ export function catalogOpportunities(body,b){
  }
  return out.sort((a,b)=>(1-b.price/b.reference)-(1-a.price/a.reference)||b.reference-b.price-(a.reference-a.price));
 }
-export async function huntCatalog({key,brands,groups,limit=6,fetcher=fetch,pause=sleep,reserve=async()=>true,now=new Date(),recoverOnly=false}){
- const ads=[],stats={brands:0,examined:0,candidates:0,links:0,errors:0,blocked:0,recovered:0,linkErrors:{},accountLinks:0,channels:0};
+
+export function deepLink(channel,dest,brand){
+ if(!validId(channel)||!publicProduct(dest,hosts[brand]||[]))return null;
+ const u=new URL('https://lmdee.link/deep/'+encodeURIComponent(channel));u.searchParams.set('url',dest);u.searchParams.set('mdasc','maisbarato-ia');return u.href;
+}
+export async function huntCatalog({key,brands,groups,limit=6,fetcher=fetch,pause=sleep,now=new Date()}){
+ const ads=[],stats={brands:0,examined:0,candidates:0,links:0,errors:0,blocked:0};
  const channel=brands[0]?.channel_id;
  if(!key||!validId(channel)||brands.some(b=>b.channel_id!==channel))throw Error('Canal não confirmado');
  const ch=await json(fetcher,url('/affiliate/channels'),key);
  if(!ch.data?.some(x=>x.id===channel&&x.active===true))throw Error('Canal inativo');
- stats.channels=ch.data.length;
- const prior=(await json(fetcher,url('/affiliate/shortener/urls',{limit:100,page:1}),key)).data||[];stats.accountLinks=prior.length;
  const candidates=[];let calls=0;
  for(const b of brands.filter(x=>hosts[x.name]&&validId(x.organization_id)&&['brl','cents'].includes(x.sample_unit))){
   try{
@@ -199,21 +202,8 @@ export async function huntCatalog({key,brands,groups,limit=6,fetcher=fetch,pause
  for(const p of candidates){
   if(ads.length>=limit)break;
   const expiry=iso(now.getTime()+2*3600000),terms='Preço e disponibilidade informados pela API oficial da Lomadee; condições podem mudar.';
-  const candidate={...p,expiry,terms,link:'https://lmdee.link/preview'};
-  if(!makeAd(candidate,groups,now))continue;
-  try{
-   const existing=prior.filter(x=>x.organizationId===p.org&&x.active===true&&x.originalUrl===p.url&&(x.availableChannel?.id===channel||x.channelId===channel||ch.data.length===1));
-   const valid=[...new Set(existing.map(x=>{try{const u=new URL(x.shortUrl);return u.protocol==='https:'&&['lmdee.link','www.lmdee.link','links.lomadee.com','lomadee.link'].includes(u.hostname)&&!u.username&&!u.password&&!u.port&&!u.hash?u.href:null;}catch{return null;}}).filter(Boolean))];
-   let link=valid.length===1?valid[0]:null;
-   if(link)stats.recovered++;
-   if(!link){
-    if(recoverOnly||existing.length||!await reserve('lomadee',p.url,p.price,expiry))continue;
-    const body=await json(fetcher,url('/affiliate/shortener/url'),key,{organizationId:p.org,type:'Custom',url:p.url,mdasc:'mb_'+crypto.randomUUID().replaceAll('-','').slice(0,20)});
-    link=ownLomadeeLink(body,channel);
-    if(!link){const reason=Array.isArray(body)?'channel_or_link_ambiguous':'response_schema';stats.linkErrors[reason]=(stats.linkErrors[reason]||0)+1;stats.errors++;continue;}
-   }
-   const ad=makeAd({...candidate,link},groups,now);if(ad){ads.push(ad);stats.links++;}
-  }catch(err){const reason=/^HTTP \d{3}$/.test(err.message)?err.message:'link_failure';stats.linkErrors[reason]=(stats.linkErrors[reason]||0)+1;stats.errors++;}
+  const link=deepLink(channel,p.url,p.merchant);if(!link)continue;
+  const ad=makeAd({...p,expiry,terms,link},groups,now);if(ad){ads.push(ad);stats.links++;}
  }
  return {ads,stats};
 }
