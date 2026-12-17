@@ -35,3 +35,17 @@ export async function hybridData(env){
  let approved=new Set(),units=new Map();try{approved=lomadeeOrganizations(env);units=lomadeePriceUnits(env)}catch{/* show unconfigured, fail closed in existing commercial gates */}
  return {methods:integrationMethods(),brands:rows.map(r=>({name:r.name,channelMatched:r.channel_matched===1,sampleUnit:r.sample_unit,sampleEvidence:r.sample_evidence,scopeApproved:!!r.organization_id&&approved.has(r.organization_id),unitConfigured:!!r.organization_id&&units.has(r.organization_id)}))};
 }
+
+// The owner selected all 12 registered brands. Resolve their scope from the
+// private registry, not from manually copied IDs. This never enables flags or
+// grants provider policy permission. Explicit Worker configuration takes priority.
+export async function resolveLomadeeRegistry(env){
+ const rows=(await env.DB.prepare('SELECT organization_id,channel_id,sample_unit FROM lomadee_brands WHERE channel_matched=1').bind().all()).results;
+ const safe=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(id);
+ if(rows.length!==12||rows.some(r=>!safe(r.organization_id)||!safe(r.channel_id))||new Set(rows.map(r=>r.organization_id)).size!==12||new Set(rows.map(r=>r.channel_id)).size!==1)return env;
+ const resolved={...env,LOMADEE_APPROVED_ORGANIZATIONS:env.LOMADEE_APPROVED_ORGANIZATIONS??rows.map(r=>r.organization_id).join(','),LOMADEE_CHANNEL_ID:env.LOMADEE_CHANNEL_ID??rows[0].channel_id};
+ const scope=lomadeeOrganizations(resolved);
+ resolved.LOMADEE_PRICE_UNITS=env.LOMADEE_PRICE_UNITS??JSON.stringify(Object.fromEntries(rows.filter(r=>scope.has(r.organization_id)&&['brl','cents'].includes(r.sample_unit)).map(r=>[r.organization_id,r.sample_unit])));
+ lomadeePriceUnits(resolved);
+ return resolved;
+}
