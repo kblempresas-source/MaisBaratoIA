@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Testes essenciais (landing 0.22.0)
+      - name: Testes essenciais (Lomadee credencial)
         run: npm run check && npm test
       - name: Conferir configurações e destino
         run: node scripts/deploy-preflight.mjs
@@ -35,8 +35,21 @@ jobs:
         run: npm run config:production
       - name: Aplicar migrações
         run: npm run db:production
-      - name: Atualizar Worker preservando configurações e secrets
-        run: npm run deploy:production -- --keep-vars
+      - name: Validar Lomadee somente leitura
+        env:
+          LOMADEE_API_KEY: ${{ secrets.LOMADEE_API_KEY }}
+        run: node scripts/lomadee-preflight.mjs
+      - name: Atualizar Worker com credencial Lomadee protegida
+        env:
+          LOMADEE_API_KEY: ${{ secrets.LOMADEE_API_KEY }}
+        shell: bash
+        run: |
+          umask 077
+          file="$(mktemp)"
+          trap 'rm -f "$file"' EXIT
+          export MB_SECRET_FILE="$file"
+          node -e 'if(!process.env.LOMADEE_API_KEY)process.exit(1);require("fs").writeFileSync(process.env.MB_SECRET_FILE,JSON.stringify({LOMADEE_API_KEY:process.env.LOMADEE_API_KEY}),{mode:0o600})'
+          npm run deploy:production -- --keep-vars --secrets-file "$file"
       - name: Conferir site e acesso
         run: node scripts/deploy-smoke.mjs
       - name: Limpar configuração temporária

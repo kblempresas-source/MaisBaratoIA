@@ -1,4 +1,7 @@
 # Provedores — configuração e limitações
+
+## Checkpoint comercial — 17/12/2026
+17/12/2026: titular informou solicitação de API Shopee pendente de resposta; conta Lomadee criada e secret LOMADEE_API_KEY cadastrado no GitHub. Diagnóstico somente leitura de canais e catálogo, sem armazenamento de dados brutos; publicação do secret no Worker condicionada ao sucesso. Não ativar coleta, cron, links, pedidos, IA ou envio até política e configuração comercial. Próximo: conferir resultado do workflow, canal ativo, marcas/campanhas, retenção e autorização.
 Consulta de documentação pública em 16/12/2026. Nada habilitado por padrão.
 - Shopee: portal https://affiliate.shopee.com.br/; acesso ao esquema oficial BR ainda não confirmado; importação padronizada apenas se permitida.
 - Mercado Livre: https://developers.mercadolivre.com.br/crie-uma-aplicacao-no-mercado-livre afirma indisponibilidade de API de afiliados; links via ferramenta oficial https://www.mercadolivre.com.br/l/afiliados-gerar-link; nenhuma API de terceiros não autorizada.

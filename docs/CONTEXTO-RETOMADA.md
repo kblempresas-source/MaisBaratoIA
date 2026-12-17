@@ -1,4 +1,7 @@
 # MaisBarato IA — contexto de retomada
+
+## Checkpoint comercial — 17/12/2026
+17/12/2026: titular informou solicitação de API Shopee pendente de resposta; conta Lomadee criada e secret LOMADEE_API_KEY cadastrado no GitHub. Diagnóstico somente leitura de canais e catálogo, sem armazenamento de dados brutos; publicação do secret no Worker condicionada ao sucesso. Não ativar coleta, cron, links, pedidos, IA ou envio até política e configuração comercial. Próximo: conferir resultado do workflow, canal ativo, marcas/campanhas, retenção e autorização.
 Revisão 1.2.5 · 17/12/2026 · TOORU
 Leia este arquivo primeiro em novo chat ou outra IA. Verifique HEAD, CI e produção ao vivo. Este resumo, DECISOES.md e ESTADO-ATUAL.md prevalecem sobre especificações históricas.
 

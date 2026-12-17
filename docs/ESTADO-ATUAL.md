@@ -1,5 +1,8 @@
 # Estado atual
 
+## Checkpoint comercial — 17/12/2026
+17/12/2026: titular informou solicitação de API Shopee pendente de resposta; conta Lomadee criada e secret LOMADEE_API_KEY cadastrado no GitHub. Diagnóstico somente leitura de canais e catálogo, sem armazenamento de dados brutos; publicação do secret no Worker condicionada ao sucesso. Não ativar coleta, cron, links, pedidos, IA ou envio até política e configuração comercial. Próximo: conferir resultado do workflow, canal ativo, marcas/campanhas, retenção e autorização.
+
 ## Checkpoint vigente 0.22.0 — 17/12/2026
 Produção 0.22.0 confirmada em 17/12/2026 às 08:55 MS: SHA ca4d5239f89cf402dbb81852bbbb7bd99e908f9a, Cloudflare versão 475072e4-3979-416f-9256-a7de7e455ca1, [deploy 50057802932](https://github.com/kblempresas-source/MaisBaratoIA/actions/runs/50057802932) sucesso, 54/54 Node e smoke remoto aprovados. [CI 50057802753](https://github.com/kblempresas-source/MaisBaratoIA/actions/runs/50057802753) integralmente aprovado, inclusive Chromium e Windows. A falha de medição mobile da 0.21.0 foi resolvida no teste com reduced-motion antes da asserção.
 Remoção dos quatro textos do hero publicada. Documentação 1.2.5, entrada CONTEXTO-RETOMADA.md. Nove convites cadastrados e temporárias 24h conforme titular. Publicação dos grupos, domínio e fotos individuais não verificados. Próximo: integração Shopee/ML e transporte permitido. Histórico abaixo preservado.
