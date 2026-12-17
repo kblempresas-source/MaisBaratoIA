@@ -1,4 +1,7 @@
 # Registro de decisões vigentes
+
+## Decisão comercial vigente — 17/12/2026 (D20)
+Por decisão do titular, Shopee, Mercado Livre, Amazon e Magalu serão trabalhados prioritariamente por integração direta com seus programas de afiliados (API oficial quando disponível; caso indisponível, avaliar fluxo oficial permitido sem intermediário). Lomadee fica destinada às demais marcas elegíveis de sua rede, não como substituta dos quatro fornecedores principais. Não encaminhar esses quatro pela Lomadee sem nova decisão do titular. A estratégia não afirma que a comissão direta é sempre superior; as condições variam. O diagnóstico anterior da Shopee pela Lomadee é apenas histórico. API direta Shopee solicitada, aguardando retorno; conta Mercado Livre existente, API de afiliados não confirmada; Amazon/Magalu pendentes. Lomadee autenticada e secret existente, sem coleta comercial ativa. Antes de ativar catálogo ou geração de links via Lomadee, implementar seleção explícita de marcas/organizações elegíveis, excluir os quatro fornecedores principais inclusive aliases identificados, não aceitar identidade ambígua, confirmar autorização do canal WhatsApp e condições por marca. Não alterar credenciais nem produção apenas para esta decisão. Próximo passo: cadastrar ou confirmar canal WhatsApp na Lomadee e selecionar marcas complementares para piloto.
 Data de consolidação: 16/12/2026. Decisões aprovadas pelo titular separadas de escolhas de implementação e gates.
 
 | ID | Decisão | Natureza |
