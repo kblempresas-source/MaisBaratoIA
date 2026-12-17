@@ -1,5 +1,9 @@
 # Registro de decisões vigentes
 
+## Decisão vigente — transferência de desenvolvimento (17/12/2026)
+Titular decidiu utilizar outra IA e pediu documentação integral. [TRANSFERENCIA-IA.md](TRANSFERENCIA-IA.md) prevalece para estado e continuidade. Prioridade exclusiva: geração real e recorrente de anúncios Lomadee e Magalu no painel existente, antes de WhatsApp e outros fornecedores. Preservar arquitetura, credenciais, grupos, dados e decisões anteriores. Filtros técnicos de 20% e R$10 não foram explicitamente aprovados como regra definitiva; calibrar com evidência, volume e regras editoriais vigentes, sem inventar vantagem. Nenhuma alteração de política comercial nesta transferência.
+
+
 ## Garimpo automático Lomadee — 17/12/2026, 15h05 MS
 - Produção 0.41.0 confirmada, deploy 50133574943, job 154587053459, commit 52d5d10a518d7006c23deba1c70266834e7d0566, Worker be533bc6-c95e-4546-856d-cee8db3e76b1. 94/94 testes, migração 0028_auto_ads aplicada, runtime e smoke remoto aprovados. AUTO_HUNT_ENABLED=true e cron 0 12,14,16,18,20,22,0 * * * (08h–20h MS, a cada duas horas) confirmados pelo log Cloudflare. Demais flags comerciais e envio preservados/desativados.
 - Prova real 50132576857, job 154583602588: 3 marcas, 150 produtos, 26 candidatos, 6 anúncios completos, zero erros. Deep link oficial com canal próprio e mdasc=maisbarato-ia, sem POST por produto. Uma checagem técnica HTTP 302 confirmou destino; não houve compra ou prova de comissão. Fonte https://docs.lomadee.com.br/api-reference/redirect/deep-link. Brinox, Candide, Toymania, preço/unidade e disponibilidade do catálogo no instante da consulta. Grupos alcançados: casa, achadinhos e infantil; não afirmar cobertura dos nove grupos.
