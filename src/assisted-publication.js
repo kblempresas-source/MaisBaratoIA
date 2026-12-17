@@ -1,4 +1,5 @@
 import {reviewData} from './review.js';
+import {economyCurrent} from './offer-economics.js';
 import {requireLomadeeOrganization} from './lomadee-scope.js';
 import {comparisonCurrent} from './offer-comparison.js';
 import {shippingNotice,affiliateNotice} from './intelligence.js';
@@ -16,7 +17,7 @@ async function check(env,oid,slug,now){
  if(d.o.provider==='lomadee')requireLomadeeOrganization(env,d.o.external_id,d.o.merchant);
  const [g,s,p,r]=await Promise.all([first(db,'SELECT * FROM communities WHERE slug=?',slug),first(db,'SELECT * FROM settings WHERE id=1'),first(db,'SELECT * FROM provider_policies WHERE provider=?',d.o.provider),first(db,"SELECT * FROM editorial_reviews WHERE observation_id=? AND group_slug=? AND state='approved'",oid,slug)]);
  if(!g||!publicEligible(g)||!inWindow(s,now)||!p?.catalog||!p.history_allowed||!p.retention_days||!p.links||!p.channel_allowed||!p.verified_at||!p.evidence||!r)throw Error('Confirme permissões e revisão');
- if(r.content.startsWith('[SIMULAÇÃO')||!r.content.includes(d.href)||!r.content.includes(affiliateNotice)||!r.content.includes(shippingNotice)||!/preço.*(mudar|altera)/i.test(r.content)||!comparisonCurrent(r.content,d.comparison)||(d.o.caveats&&!r.content.includes(d.o.caveats)))throw Error('Revisão inválida ou desatualizada');
+ if(!economyCurrent(r.content,d.analysis)||r.content.startsWith('[SIMULAÇÃO')||!r.content.includes(d.href)||!r.content.includes(affiliateNotice)||!r.content.includes(shippingNotice)||!/preço.*(mudar|altera)/i.test(r.content)||!comparisonCurrent(r.content,d.comparison)||(d.o.caveats&&!r.content.includes(d.o.caveats)))throw Error('Revisão inválida ou desatualizada');
  const expires=new Date(Math.min(Date.parse(d.o.observed_at)+6*3600000,Date.parse(d.o.observed_at)+p.retention_days*86400000,d.o.expires_at?Date.parse(d.o.expires_at):Infinity));
  if(expires<=now)throw Error('Oferta expirada');
  return {d,g,s,p,r,expires:expires.toISOString()};
