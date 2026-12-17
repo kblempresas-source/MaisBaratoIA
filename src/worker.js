@@ -15,6 +15,7 @@ import {providerPage} from './provider-view.js';
 import {assistedOffer,hybridData,resolveLomadeeRegistry} from './hybrid-integrations.js';
 import {saveExternalCheck} from './external-research.js';
 import {savePlatformPromotion,saveOfferEvidence} from './offer-economics.js';
+import {magaluOffer,magaluData,magaluPage,magaluProductUrl} from './magalu.js';
 import {mercadoLivreOffer,mercadoLivreData,mercadoLivrePage} from './mercado-livre.js';
 import {enqueueAssisted,assistedAction,assistedRows,assistedPage} from './assisted-publication.js';
 import {changeHunt,listHunts,scheduledCycle} from './scheduler.js';
@@ -98,6 +99,7 @@ async function admin(req,env,ctx,url){
  if(req.method==='GET'&&p==='/admin/editorial'){const d=await reviewData(db,url.searchParams.get('observation')||'');return d?html(reviewPage(d),200,{'x-robots-tag':'noindex, nofollow'}):error('Observação não encontrada.',404);}
  if(req.method==='GET'&&p==='/admin/hunt')return html(huntPage(await listHunts(db)),200,{'x-robots-tag':'noindex, nofollow'});
  if(req.method==='GET'&&p==='/admin/lomadee')return html(lomadeePage(await lomadeeData(db)),200,{'x-robots-tag':'noindex, nofollow'});
+ if(req.method==='GET'&&p==='/admin/magalu')return html(magaluPage(await magaluData(db)),200,{'x-robots-tag':'noindex, nofollow'});
  if(req.method==='GET'&&p==='/admin/mercado-livre')return html(mercadoLivrePage(await mercadoLivreData(db)),200,{'x-robots-tag':'noindex, nofollow'});
  if(req.method==='GET'&&p==='/admin/integrations')return html(providerPage(providerCapabilities(),await compareEquivalent(db),await all(db,'SELECT id,provider,title,variant FROM listings ORDER BY created_at DESC LIMIT 100'),await all(db,'SELECT provider,query,status,imported,skipped,error_code,started_at FROM provider_runs ORDER BY started_at DESC LIMIT 20'),await hybridData(env)),200,{'x-robots-tag':'noindex, nofollow'});
  if(req.method==='GET'&&p==='/admin/devices')return html(devicePage(await listDevices(db),['dev','test'].includes(env.APP_ENV)),200,{'x-robots-tag':'noindex, nofollow'});
@@ -123,6 +125,8 @@ async function admin(req,env,ctx,url){
   if(action==='platform-promotion'){if(env.APP_ENV!=='production')throw Error('Confirme ambiente de produção');await savePlatformPromotion(db,f,actor);return redirect('/admin/radar');}
   else if(action==='external-check'){if(env.APP_ENV!=='production')throw Error('Confirme ambiente de produção');await saveExternalCheck(db,f,actor);return redirect('/admin/radar');}
   else if(action==='economics'){if(env.APP_ENV!=='production')throw Error('Confirme ambiente de produção');await saveOfferEvidence(db,f,actor);return redirect('/admin/radar');}
+  else if(action==='magalu-capture'){const item=magaluOffer(f);await importBatch(db,item.provider,[item],{actor,simulation:env.APP_ENV!=='production',env});return redirect('/admin/magalu');}
+  else if(action==='magalu-link'){if(f.get('attested')!=='on')throw Error('Confirme link autorizado');const o=await first(db,"SELECT o.id,l.external_id FROM price_observations o JOIN listings l ON l.id=o.listing_id WHERE o.id=? AND l.provider='magalu' AND o.evidence_kind='manual_authorized'",f.get('observation'));const href=magaluProductUrl(f.get('url'));if(!o||!href||new URL(href).pathname.match(/\\/p\\/([a-z0-9]+)(?:\\/|$)/i)?.[1]?.toLowerCase()!==o.external_id.toLowerCase())throw Error('Link inválido ou produto divergente');await saveAffiliateLink(db,o.id,href,f.get('source_ref'),actor,new Date(),env);return redirect('/admin/magalu');}
   else if(action==='meli-capture'){const item=mercadoLivreOffer(f);await importBatch(db,item.provider,[item],{actor,simulation:env.APP_ENV!=='production',env});return redirect('/admin/mercado-livre');}
   else if(action==='meli-link'){if(f.get('attested')!=='on')throw Error('Confirme o link autorizado');const o=await first(db,"SELECT o.id FROM price_observations o JOIN listings l ON l.id=o.listing_id WHERE o.id=? AND l.provider='mercado-livre' AND o.evidence_kind='manual_authorized'",f.get('observation'));if(!o)throw Error('Observação inválida');await saveAffiliateLink(db,o.id,f.get('url'),f.get('source_ref'),actor,new Date(),env);return redirect('/admin/mercado-livre');}
   else if(action==='assisted'){const item=assistedOffer(f);const result=await importBatch(db,item.provider,[item],{actor,simulation:env.APP_ENV!=='production',env});message='Importados: '+result.imported+' · Duplicados: '+result.duplicates;}
