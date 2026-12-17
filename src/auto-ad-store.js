@@ -23,8 +23,8 @@ export async function autoAdCycle(env,now=new Date(),fetcher=fetch,pause){
   const remaining=Object.fromEntries(groups.map(g=>[g.slug,Math.min(3,g.daily_limit)]));
   for(const row of prior){for(const slug of JSON.parse(row.groups_json))remaining[slug]=Math.max(0,(remaining[slug]||0)-1);}
   if(!Object.values(remaining).some(x=>x>0)){await run(db,"UPDATE auto_ad_runs SET state='done' WHERE slot=?",slot);return {state:'done',count:0};}
-  const pageNo=1+Math.floor(local.minute/120)%3;
-  const result=await huntCatalog({key:env.LOMADEE_API_KEY,brands,groups,limit:6,now,fetcher,...(pause?{pause}:{}),pageNo,excluded:new Set(existing.map(x=>x.source_url)),remaining});
+  const pageNo=1+Math.floor(local.minute/120)%3,priorHashes=new Set(prior.map(r=>r.product_hash));
+  const result=await huntCatalog({key:env.LOMADEE_API_KEY,brands,groups,limit:6,now,fetcher,...(pause?{pause}:{}),pageNo,excluded:new Set(existing.map(x=>x.source_url)),remaining,isExcluded:async u=>priorHashes.has(await hash('lomadee|'+u))});
   let count=0;
   for(const ad of result.ads){
    const digest=await hash(ad.provider+'|'+ad.url),id=crypto.randomUUID(),g=JSON.stringify(ad.groups);
@@ -38,5 +38,5 @@ export async function autoAdCycle(env,now=new Date(),fetcher=fetch,pause){
 }
 export function autoAdPanel(rows,groups,enabled){
  const names=new Map(groups.map(g=>[g.slug,g.name]));
- return '<section class="card"><h2>Anúncios preparados automaticamente</h2><p>'+ (enabled?'Garimpo automático ativo: catálogo e links próprios; envio desativado.':'Garimpo automático desativado neste ambiente.')+'</p><p>Referência declarada no catálogo, não histórico comprovado. Validade interna de duas horas; confira as condições na loja.</p>'+rows.map(r=>'<article class="card"><h3>'+e(r.title)+'</h3><p>'+e(JSON.parse(r.groups_json).map(s=>names.get(s)||s).join(' · '))+'</p><textarea readonly rows="10">'+e(r.payload)+'</textarea><p>Validade interna: '+e(r.expires_at)+'</p></article>').join('')+(rows.length?'':'<p>Nenhum anúncio vigente neste momento.</p>')+'</section>';
+ return '<section class="card"><h2>Anúncios preparados automaticamente</h2><p>'+ (enabled?'Garimpo automático ativo: catálogo e links próprios; envio desativado.':'Garimpo automático desativado neste ambiente.')+'</p><p>Referência declarada no catálogo, não histórico comprovado. Validade interna de duas horas; confira as condições na loja.</p>'+(enabled?'<form method="post" action="/admin/daily-desk"><input type="hidden" name="mode" value="auto"><button>Executar ciclo automático</button></form>':'')+''+rows.map(r=>'<article class="card"><h3>'+e(r.title)+'</h3><p>'+e(JSON.parse(r.groups_json).map(s=>names.get(s)||s).join(' · '))+'</p><textarea readonly rows="10">'+e(r.payload)+'</textarea><p>Validade interna: '+e(r.expires_at)+'</p></article>').join('')+(rows.length?'':'<p>Nenhum anúncio vigente neste momento.</p>')+'</section>';
 }
