@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Testes essenciais (0.42.0 — adaptador automático Magalu)
+      - name: Testes essenciais (0.43.0 — integração da pesquisa Magalu ao painel)
         run: npm run check && npm test
       - name: Validar runtime local antes da migração remota
         env:
