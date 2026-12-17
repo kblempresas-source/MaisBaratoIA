@@ -45,7 +45,7 @@ export async function resolveLomadeeRegistry(env){
  const safe=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(id);
  if(rows.length!==12||rows.some(r=>!safe(r.organization_id)||!safe(r.channel_id))||new Set(rows.map(r=>r.organization_id)).size!==12||new Set(rows.map(r=>r.channel_id)).size!==1)return env;
  if(env.LOMADEE_CHANNEL_ID!==undefined&&env.LOMADEE_CHANNEL_ID!==rows[0].channel_id)return env;
- const resolved={...env,LOMADEE_APPROVED_ORGANIZATIONS:env.LOMADEE_APPROVED_ORGANIZATIONS??rows.map(r=>r.organization_id).join(','),LOMADEE_CHANNEL_ID:env.LOMADEE_CHANNEL_ID??rows[0].channel_id};
+ const resolved={...env,MAGALU_RESEARCH_ENABLED:env.MAGALU_RESEARCH_ENABLED,AUTO_HUNT_ENABLED:env.AUTO_HUNT_ENABLED,LOMADEE_API_KEY:env.LOMADEE_API_KEY,MAGALU_AUTO_ENABLED:env.MAGALU_AUTO_ENABLED,MAGALU_FEED_AUTHORIZED:env.MAGALU_FEED_AUTHORIZED,MAGALU_OFFER_FEED_URL:env.MAGALU_OFFER_FEED_URL,LOMADEE_APPROVED_ORGANIZATIONS:env.LOMADEE_APPROVED_ORGANIZATIONS??rows.map(r=>r.organization_id).join(','),LOMADEE_CHANNEL_ID:env.LOMADEE_CHANNEL_ID??rows[0].channel_id};
  try{
   const scope=lomadeeOrganizations(resolved);
   resolved.LOMADEE_PRICE_UNITS=env.LOMADEE_PRICE_UNITS??JSON.stringify(Object.fromEntries(rows.filter(r=>scope.has(r.organization_id)&&['brl','cents'].includes(r.sample_unit)).map(r=>[r.organization_id,r.sample_unit])));
