@@ -6,7 +6,7 @@ import {inviteUrl,inWindow,publicEligible,campaignKey} from '../src/domain.js';
 import worker from '../src/worker.js';
 function fixture(){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');
- for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql','0010_review_queue.sql','0011_commercial_priority.sql','0012_lomadee_api.sql','0013_lomadee_reconciliation.sql','0014_admin_sessions.sql','0015_site_settings.sql','0016_religious_community.sql','0017_category_provenance.sql','0018_hybrid_integrations.sql','0019_assisted_publication.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
+ for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql','0010_review_queue.sql','0011_commercial_priority.sql','0012_lomadee_api.sql','0013_lomadee_reconciliation.sql','0014_admin_sessions.sql','0015_site_settings.sql','0016_religious_community.sql','0017_category_provenance.sql','0018_hybrid_integrations.sql','0019_assisted_publication.sql','0020_offer_economics.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
  const prepare=sql=>({bind(...args){return {first:async()=>sqlite.prepare(sql).get(...args)??null,all:async()=>({results:sqlite.prepare(sql).all(...args)}),run:async()=>({meta:{changes:sqlite.prepare(sql).run(...args).changes}})};}});
  const DB={prepare,async batch(stmts){sqlite.exec('BEGIN');try{const out=[];for(const s of stmts)out.push(await s.run());sqlite.exec('COMMIT');return out;}catch(e){sqlite.exec('ROLLBACK');throw e;}}};
  const env={DB,APP_ENV:'dev',AUTH_MODE:'access',ACCESS_AUD:'test-aud',ADMIN_EMAILS:'admin@example.test'};
@@ -330,18 +330,24 @@ test('central híbrida expõe as 12 marcas e captura assistida com origem',async
 
 import {enqueueAssisted,assistedAction} from '../src/assisted-publication.js';
 import {analyze as analyzeOffer,draftText as draftOffer} from '../src/intelligence.js';
-test('oferta real sem histórico: exige vantagem documentada e limita cobertura baixa',()=>{
- const now=new Date('2026-12-17T15:00:00Z'),o={evidence_kind:'manual_authorized',available:1,price_cents:9990,observed_at:now.toISOString(),benefit_grade:20,benefit_evidence:'Comparação documentada de mesma variante'};
- const a=analyzeOffer(o,[],now);assert.equal(a.eligible,true);assert.equal(a.score,80);assert.equal(a.confidence,30);assert.equal(a.history,null);
- assert.equal(analyzeOffer({...o,benefit_evidence:''},[],now).eligible,false);
- assert.equal(analyzeOffer({...o,available:0},[],now).eligible,false);
- assert.equal(analyzeOffer({...o,evidence_kind:'simulation'},[],now).eligible,false);
+import {economyLine,saveOfferEvidence} from '../src/offer-economics.js';
+test('produto comum, nota subjetiva e preço riscado não constituem oferta real',()=>{
+ const now=new Date('2026-12-17T15:00:00Z'),o={id:'real',evidence_kind:'manual_authorized',available:1,price_cents:9990,list_price_cents:19990,observed_at:now.toISOString(),benefit_grade:25,benefit_evidence:'Avaliação subjetiva de custo benefício'};
+ const a=analyzeOffer(o,[],now);assert.equal(a.eligible,false);assert.equal(a.score,0);assert.equal(a.catalogSignal.saving_cents,10000);assert.doesNotMatch(draftOffer(o,a),/Economia verificada/);
+ const b=analyzeOffer(o,[],now,{offers:[{id:'real',price_cents:9990},{id:'other',price_cents:12990}]});assert.equal(b.eligible,true);assert.equal(b.economics.best.saving_cents,3000);assert.match(draftOffer({...o,title:'Panela'},b),/Economia verificada/);
+ assert.equal(analyzeOffer(o,[],now,{offers:[{id:'other',price_cents:9000},{id:'expensive',price_cents:19990}]}).eligible,false);
+ assert.equal(analyzeOffer(o,[],now,{offers:[{id:'other',price_cents:10000}]}).eligible,false);
+ assert.equal(analyzeOffer({...o,available:0},[],now,{offers:[{id:'other',price_cents:12990}]}).eligible,false);
 });
 test('fila assistida exige gates, revisão e link; entrega declarada não é confirmação automática',async()=>{
  const f=fixture(),db=f.env.DB,now=new Date('2026-12-17T15:00:00Z'),env={...f.env,APP_ENV:'production',COMMERCIAL_ENABLED:'true',ASSISTED_PUBLICATION_ENABLED:'true'};
  f.sqlite.exec("UPDATE settings SET enabled=1,days_mask=127,start_minute=0,end_minute=1439; UPDATE communities SET status='active',invite_verified=1,admins_confirmed=1,invite_url='https://chat.whatsapp.com/abcdefghijk123',category_include='Casa',min_score=75 WHERE slug='casa-utilidades'; UPDATE provider_policies SET catalog=1,links=1,channel_allowed=1,history_allowed=1,retention_days=365,verified_at='2026-12-17',evidence='fixture',affiliate_hosts='example.test' WHERE provider='shopee'; INSERT INTO listings(id,provider,external_id,variant,title,category,merchant,condition) VALUES('real-listing','shopee','x','v','Panela','Casa','Loja','new')");
  f.sqlite.prepare("INSERT INTO price_observations(id,listing_id,source_ref,observed_at,price_cents,available,evidence_kind,benefit_grade,benefit_evidence) VALUES('real-o','real-listing','fixture',?,9990,1,'manual_authorized',20,'Comparação documentada de mesma variante')").run(now.toISOString());
- const payload='Panela\\nPreço do produto: R$ 99,90\\nFrete calculado pela loja conforme seu CEP.\\nPreço, estoque e condições podem mudar.\\nPublicidade · Link de afiliado.\\nhttps://example.test/link'.replaceAll('\\n','\n');
+ const verifiedForm=new URLSearchParams({observation:'real-o',kind:'comparison',reference_cents:'12990',effective_cents:'9990',current_url:'https://example.test/product',reference_url:'https://other.example.test/product',reference_at:now.toISOString(),conditions:'Mesma variante e preço à vista',evidence:'Fixture: preço da segunda loja equivalente',attested:'on'});
+ await assert.rejects(saveOfferEvidence(db,new URLSearchParams({...Object.fromEntries(verifiedForm),reference_url:'https://example.test/other'}),'admin',now));
+ assert.equal(await saveOfferEvidence(db,verifiedForm,'admin',now),true);
+ const economy=economyLine((await reviewData(db,'real-o',now)).analysis);
+ const payload='Panela\\nPreço do produto: R$ 99,90\\nFrete calculado pela loja conforme seu CEP.\\nPreço, estoque e condições podem mudar.\\nPublicidade · Link de afiliado.\\nhttps://example.test/link'.replaceAll('\\n','\n')+'\n'+economy;
  f.sqlite.prepare("INSERT INTO affiliate_links(observation_id,url,verified_at,source_ref,reviewer) VALUES('real-o','https://example.test/link',?,'fixture','admin')").run(now.toISOString());
  f.sqlite.prepare("INSERT INTO editorial_reviews(id,observation_id,group_slug,content,state) VALUES('review-real','real-o','casa-utilidades',?,'approved')").run(payload);
  const form=new URLSearchParams({observation:'real-o',community:'casa-utilidades',attested:'on'});
