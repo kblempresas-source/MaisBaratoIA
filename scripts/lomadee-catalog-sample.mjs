@@ -37,6 +37,8 @@ const reasons=['availability_unconfirmed','unclassified_or_nonphysical','invalid
 const blank=()=>Object.fromEntries(reasons.map(x=>[x,0]));
 const totals=blank();
 const hosts={'Brinox':['brinox.com.br','www.brinox.com.br','brinoxshop.com.br','www.brinoxshop.com.br'],'UP Kids':['upkids.com.br','www.upkids.com.br'],'Toymania':['toymania.com.br','www.toymania.com.br'],'Candide':['candide.com.br','www.candide.com.br']};
+// BRL confirmed by matching exact samples in the public storefronts; no PIX inference.
+const confirmedUnits=new Map([['Brinox','brl'],['Toymania','brl'],['Candide','brl']]);
 let products=0,options=0,classified=0,successful=0,failed=0;
 for(const b of brands){
  const body=await get('/affiliate/products',{organizationIds:b.id,limit:50,isAvailable:true,page:1});
@@ -45,7 +47,7 @@ for(const b of brands){
  successful++;let n=0,matched=0,example=false;const counts=blank(),segments={};
  for(const p of body.data){products++;for(const o of Array.isArray(p.options)?p.options:[]){
    options++;n++;
-   const d=diagnoseVariant(p,o,b.name==='Brinox'?'brl':undefined);
+   const d=diagnoseVariant(p,o,confirmedUnits.get(b.name));
    counts[d.reason]++;totals[d.reason]++;
    if(d.classification){matched++;classified++;const s=d.classification.segment||'provider';segments[s]=(segments[s]||0)+1;}
    // One public storefront URL per brand for independent unit verification.
@@ -53,7 +55,7 @@ for(const b of brands){
    if(example||!['normalized','unit_unconfirmed'].includes(d.reason))continue;
    let u;try{u=new URL(p.url)}catch{continue;}
    if(u.protocol!=='https:'||!hosts[b.name]?.includes(u.hostname)||u.username||u.password||u.port||u.pathname==='/'||u.pathname.length>500)continue;
-   console.log('AMOSTRA_UNIDADE '+JSON.stringify({marca:b.name,produto:p.name.slice(0,180),valorApi:o.pricing[0].price,unidade:b.name==='Brinox'?'brl':'nao_confirmada',url:u.origin+u.pathname}));example=true;
+   console.log('AMOSTRA_UNIDADE '+JSON.stringify({marca:b.name,produto:p.name.slice(0,180),valorApi:o.pricing[0].price,unidade:confirmedUnits.get(b.name)??'nao_confirmada',url:u.origin+u.pathname}));example=true;
  }}
  console.log('MARCA_AMOSTRA '+JSON.stringify({marca:b.name,produtos:body.data.length,variantes:n,classificadasDisponiveis:matched,normalizadas:counts.normalized,segmentos:segments,motivos:counts}));
 }
