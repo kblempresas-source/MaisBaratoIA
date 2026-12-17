@@ -46,11 +46,11 @@ export function magaluBatchAds(body,rows,account,groups,remaining,now=new Date()
   if(!link||magaluCode(dest)!==code||!title||Date.parse(row.expiry)<=now.getTime()||price.reference-price.current<1000||(price.reference-price.current)/price.reference<0.20){stats.rejected++;continue;}
   const u=new URL(dest),parts=u.pathname.split('/'),cat=cats[parts[parts.indexOf('p')+2]],cl=classifyLomadee(title,cat?[cat]:[]);
   if(!cl){stats.rejected++;continue;}
-  const ad=makeAd({provider:'magalu',title,merchant:row.seller,url:dest,price:price.current,reference:price.reference,category:cl.category,category_source:cl.category_source,category_original:cl.category_original,category_segment:cl.segment,expiry:row.expiry,terms:row.terms+'; preço confirmado na API Magalu. Disponibilidade conforme fonte autorizada, sujeita a alteração.',link,basis:'catalog_reference'},groups,now);
+  const ad=makeAd({provider:'magalu',title,merchant:row.seller,url:dest,price:price.current,reference:price.reference,category:cl.category,category_source:cl.category_source,category_original:cl.category_original,category_segment:cl.segment,expiry:row.expiry,terms:'Vendido por '+row.seller+'. '+row.terms+'; preço confirmado na API Magalu. Disponibilidade conforme fonte autorizada, sujeita a alteração.',link,basis:'catalog_reference'},groups,now);
   if(!ad)continue;
   ad.groups=ad.groups.filter(g=>(remaining[g]??3)>0);if(!ad.groups.length)continue;
   for(const g of ad.groups)remaining[g]=(remaining[g]??3)-1;
-  ads.push(ad);if(ads.length>=limit)break;
+  ads.push({...ad,code});if(ads.length>=limit)break;
  }
  return {ads,stats};
 }
