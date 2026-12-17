@@ -1,6 +1,6 @@
 # Pendências reais — 17/12/2026
 Leia CONTEXTO-RETOMADA.md.
-1. Conferir CI/deploy 0.22.0.
+1. Produção 0.22.0 e CI aprovados; conferir HEAD ao retomar. Não repetir deploy.
 2. Confirmar publicação/status/admins dos nove grupos já cadastrados. Não pedir links novamente.
 3. Shopee/ML: caminho oficial; Lomadee: validar conta/escopo/custo/formato. Amazon/Magalu sem API real confirmada.
 4. Transporte WhatsApp real não implementado. Modalidade autorizada, implementação e teste; agente atual só simula.

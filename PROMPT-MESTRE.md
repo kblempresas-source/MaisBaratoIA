@@ -1,5 +1,10 @@
 # MaisBarato IA — Prompt Mestre Orquestrador de Desenvolvimento
 
+## Contexto vigente — revisão 1.2.5 (17/12/2026)
+Leia primeiro [CONTEXTO-RETOMADA.md](docs/CONTEXTO-RETOMADA.md). Produção 0.22.0 confirmada em 17/12/2026 às 08:55 MS: SHA ca4d5239f89cf402dbb81852bbbb7bd99e908f9a, Cloudflare versão 475072e4-3979-416f-9256-a7de7e455ca1, [deploy 50057802932](https://github.com/kblempresas-source/MaisBaratoIA/actions/runs/50057802932) sucesso, 54/54 Node e smoke remoto aprovados. [CI 50057802753](https://github.com/kblempresas-source/MaisBaratoIA/actions/runs/50057802753) integralmente aprovado, inclusive Chromium e Windows. A falha de medição mobile da 0.21.0 foi resolvida no teste com reduced-motion antes da asserção. Worker/D1 existentes, login simples sem Access obrigatório, nove grupos e convites informados pelo titular, temporárias 24h. Integrações reais e transporte pendentes. Preferência ChatGPT; portável para outra IA se titular decidir. Contexto de retomada, estado e decisões vigentes prevalecem sobre os trechos abaixo. Preservar especificação/histórico; não executar instruções antigas de criação de ambiente ou MFA.
+
+## Histórico e especificação anteriores
+
 ## Contexto vigente — revisão documental 1.2.4 (16/12/2026)
 Este resumo prevalece sobre trechos históricos ou propostas anteriores em caso de divergência. Leia [estado atual](docs/ESTADO-ATUAL.md) para evidência de implementação e [decisões](docs/DECISOES.md) para regras vigentes. Não confundir especificação com funcionalidades entregues.
 - Desenvolvimento diretamente no ChatGPT, sem agendamento de desenvolvimento e sem Claude. Executar ciclos de análise, implementação, testes, correção e checkpoint; não pedir aprovação para passos independentes. Resumos objetivos. Agendador comercial do próprio sistema é outra coisa e permanece desligado até configuração.

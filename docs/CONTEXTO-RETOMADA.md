@@ -5,7 +5,7 @@ Leia este arquivo primeiro em novo chat ou outra IA. Verifique HEAD, CI e produ�
 ## Estado atual
 - Repositório https://github.com/kblempresas-source/MaisBaratoIA ; branch feat/bloco-a-fundacao ; PR #1. Main não representa produção. Repo público por decisão do titular; nunca versionar dados privados, convites ou secrets.
 - Site https://maisbarato-ia.kbl-empresas.workers.dev ; painel /admin, configuração /admin/setup, health /health. Worker maisbarato-ia e D1 maisbarato-ia-db únicos, 15 migrations aplicadas. Sem homologação remota.
-- Produção 0.21.0 confirmada: SHA 320235b75cc82d8cb58d9abafbd623a0e76aa766, deploy 50056561969, 53/53 Node e smoke remoto aprovados. CI 50056562022: foundation/Windows aprovados; runtime falhou na medição de posição mobile durante animação. Código 0.22.0 SHA ca4d5239f89cf402dbb81852bbbb7bd99e908f9a remove quatro textos do hero e mede layout com reduced-motion antes da asserção; CI/deploy a confirmar.
+- Produção 0.22.0 confirmada em 17/12/2026 às 08:55 MS: SHA ca4d5239f89cf402dbb81852bbbb7bd99e908f9a, Cloudflare versão 475072e4-3979-416f-9256-a7de7e455ca1, [deploy 50057802932](https://github.com/kblempresas-source/MaisBaratoIA/actions/runs/50057802932) sucesso, 54/54 Node e smoke remoto aprovados. [CI 50057802753](https://github.com/kblempresas-source/MaisBaratoIA/actions/runs/50057802753) integralmente aprovado, inclusive Chromium e Windows. A falha de medição mobile da 0.21.0 foi resolvida no teste com reduced-motion antes da asserção.
 - Login admin/senha definida pelo titular; sessão 7 dias, sem Access/MFA obrigatório. Secrets GitHub CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, MB_D1_ID, ADMIN_PASSWORD já configurados. Não pedir valores novamente.
 - Domínio pretendido maisbaratoia.com.br; vínculo e DNS não confirmados. Configuração pública editável no painel.
 - Landing dark/verde, texto centralizado, radar esquerdo, oferta 3D fictícia à direita, faixa integrada, fotos Pexels para 18 temas. 0.22.0 remove do hero “Inteligência para suas compras”, “Acesso gratuito”, “Sem cadastro”, “Você escolhe o tema”. Preservar CTA, título, faixa e oferta. Fontes em IMAGENS-LANDING.md; carregamento individual real ainda não comprovado.
@@ -19,7 +19,7 @@ JS ESM/SSR Worker, D1, Node 22.13+, Wrangler 4.173.1, Python 3.11+ Windows DPAPI
 Shopee/ML/Amazon/Magalu: importação padronizada, API real não entregue. Lomadee: cliente implementado, conta/escopos/custos/respostas/unidade/estados reais a validar. Não infere recebimentos. Agente só simula em janela própria/CLI, não controla WhatsApp. Transporte real não implementado; não é mera flag. Nenhuma venda, consulta de afiliados ou envio real comprovados. Não contornar restrições.
 
 ## Próximo passo
-1. Conferir CI e deploy 0.22.0, não repetir implantação inicial.
+1. Conferir HEAD e /health ao retomar; 0.22.0 já publicada e validada. Não repetir implantação inicial.
 2. Confirmar visibilidade dos nove grupos e publicação em /admin/setup, sem expor convites; domínio próprio no mesmo Worker quando solicitado.
 3. Iniciar Shopee/ML por via oficial com contas existentes; verificar contratos atuais, não inventar endpoints. Se API indisponível, importação/link oficial permitido; Lomadee alternativa condicionada.
 4. Completar ciclo real e transporte permitido, instalação do agente quando aplicável, primeiro envio real verificado sem duplicidade. Piloto só após isso.
