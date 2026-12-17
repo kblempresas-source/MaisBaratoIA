@@ -6,7 +6,7 @@ import {inviteUrl,inWindow,publicEligible,campaignKey} from '../src/domain.js';
 import worker from '../src/worker.js';
 function fixture(){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');
- for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql','0010_review_queue.sql','0011_commercial_priority.sql','0012_lomadee_api.sql','0013_lomadee_reconciliation.sql','0014_admin_sessions.sql','0015_site_settings.sql','0016_religious_community.sql','0017_category_provenance.sql','0018_hybrid_integrations.sql','0019_assisted_publication.sql','0020_offer_economics.sql','0021_external_price_checks.sql','0022_platform_promotions.sql','0023_magalu_batches.sql','0024_digital_community.sql','0025_hotmart_provider.sql','0026_hotmart_candidates.sql','0027_daily_supplier_coverage.sql','0028_auto_ads.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
+ for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql','0010_review_queue.sql','0011_commercial_priority.sql','0012_lomadee_api.sql','0013_lomadee_reconciliation.sql','0014_admin_sessions.sql','0015_site_settings.sql','0016_religious_community.sql','0017_category_provenance.sql','0018_hybrid_integrations.sql','0019_assisted_publication.sql','0020_offer_economics.sql','0021_external_price_checks.sql','0022_platform_promotions.sql','0023_magalu_batches.sql','0024_digital_community.sql','0025_hotmart_provider.sql','0026_hotmart_candidates.sql','0027_daily_supplier_coverage.sql','0028_auto_ads.sql','0029_magalu_auto.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
  const prepare=sql=>({bind(...args){return {first:async()=>sqlite.prepare(sql).get(...args)??null,all:async()=>({results:sqlite.prepare(sql).all(...args)}),run:async()=>({meta:{changes:sqlite.prepare(sql).run(...args).changes}})};}});
  const DB={prepare,async batch(stmts){sqlite.exec('BEGIN');try{const out=[];for(const s of stmts)out.push(await s.run());sqlite.exec('COMMIT');return out;}catch(e){sqlite.exec('ROLLBACK');throw e;}}};
  const env={DB,APP_ENV:'dev',AUTH_MODE:'access',ACCESS_AUD:'test-aud',ADMIN_EMAILS:'admin@example.test'};
@@ -590,4 +590,22 @@ test('garimpo automático: catálogo, disponibilidade, link próprio sem POST, g
  assert.equal((await autoAdRows(f.env.DB,new Date(now.getTime()+7200000))).length,0);
  assert.equal((await autoAdCycle(env,new Date(now.getTime()+7200000),fake,async()=>{})).count,0);
  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM price_observations').get().n,0);assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM assisted_publications').get().n,0);
+});
+
+import {huntMagalu,normalizeMagaluFeed,magaluFeedUrl} from '../src/magalu-auto.js';
+test('Magalu automático: fonte autorizada, disponibilidade explícita, preços iguais, lote e anúncios',async()=>{
+ const f=fixture(),now=new Date('2026-12-17T15:00:00Z'),invite='https://chat.whatsapp.com/fixture-only-1234';
+ f.sqlite.prepare("UPDATE communities SET status='active',invite_verified=1,admins_confirmed=1,invite_url=?,provider_filter='magalu',category_include='',min_score=75 WHERE slug IN ('casa-utilidades','premium')").run(invite);
+ const groups=f.sqlite.prepare("SELECT * FROM communities WHERE status='active'").all(),dest='https://www.magazineluiza.com.br/panela/p/12345/ud/pan/';
+ const env={...f.env,APP_ENV:'production',AUTO_HUNT_ENABLED:'true',MAGALU_AUTO_ENABLED:'true',MAGALU_FEED_AUTHORIZED:'true',MAGALU_OFFER_FEED_URL:'https://authorized.example/feed.json'};
+ const item={code:'12345',source_url:dest,price_cents:3000,available:true,condition:'new',affiliate_eligible:true,coupon_required:false,seller_id:'magazineluiza',seller_name:'Magalu',payment_terms:'Pagamento à vista',checked_at:now.toISOString(),expires_at:new Date(now.getTime()+1200000).toISOString()};
+ assert.equal(normalizeMagaluFeed({items:[{...item,available:false}]},now).length,0);
+ assert.equal(normalizeMagaluFeed({items:[{...item,checked_at:new Date(now.getTime()-1900000).toISOString()}]},now).length,0);
+ assert.equal(magaluFeedUrl({...env,MAGALU_FEED_AUTHORIZED:'false'}),null);
+ let calls=0,posts=0;const fake=async (url,opts)=>{calls++;if(url.includes('authorized.example'))return Response.json({items:[item]});if(url.includes('resolve-store'))return Response.json({status:'success',store_name:'in_1589922',promoter_id:'123'});posts++;assert.equal(opts.method,'POST');assert.deepEqual(JSON.parse(opts.body).navigation_ids,['12345']);return Response.json({store_name:'in_1589922',promoter_id:'123',links:[{status:'success',navigation_id:'12345',promoter_id:'123',seller_id:'magazineluiza',title:'Panela 3L',canonical_product_url:dest,affiliate_url:'https://magazineluiza.onelink.me/589508454/abc12345',current_price:30,original_price:50,discount_pct:40}]});};
+ assert.equal((await huntMagalu({env:{...env,MAGALU_FEED_AUTHORIZED:'false'},groups,now,fetcher:fake})).ads.length,0);assert.equal(calls,0);
+ const result=await huntMagalu({env,groups,now,fetcher:fake});assert.equal(result.ads.length,1);assert.equal(posts,1);assert.deepEqual(result.ads[0].groups,['casa-utilidades']);assert.match(result.ads[0].draft,/Publicidade/);
+ const cycle=await autoAdCycle(env,now,fake,async()=>{});assert.equal(cycle.count,1);assert.equal((await autoAdRows(f.env.DB,now)).length,1);
+ assert.equal((await autoAdCycle(env,now,fake,async()=>{})).state,'already_run');assert.equal(posts,2);
+ assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM assisted_publications').get().n,0);
 });
