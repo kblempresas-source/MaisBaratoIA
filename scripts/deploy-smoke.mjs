@@ -5,10 +5,10 @@ assert.match(origin||'',/^https:\/\/maisbarato-ia\.[a-z0-9-]+\.workers\.dev$/);
 const call=(path,opts={})=>fetch(origin+path,{...opts,redirect:'manual',signal:AbortSignal.timeout(15000)});
 let health;
 for(let n=0;n<8;n++){
- try{const r=await call('/health');if(r.ok){health=await r.json();if(health.ok&&health.version==='0.43.0')break;}}catch{}
+ try{const r=await call('/health');if(r.ok){health=await r.json();if(health.ok&&health.version==='0.43.1'&&health.magaluResearch===true)break;}}catch{}
  await new Promise(r=>setTimeout(r,3000));
 }
-assert.ok(health?.ok,'Health check falhou');assert.equal(health.version,'0.43.0');
+assert.ok(health?.ok,'Health check falhou');assert.equal(health.version,'0.43.1');assert.equal(health.magaluResearch,true,'Flag Magalu ausente no Worker');
 const landing=await call('/');assert.equal(landing.status,200);const html=await landing.text();assert.match(html,/offer-scene/);assert.match(html,/Oferta fictícia/);assert.match(html,/<div class="tech-strip">/);assert.doesNotMatch(html,/<div class="tech-eyebrow">|<div class="tech-trust">/);assert.match(landing.headers.get('content-security-policy'),/images\.pexels\.com/);
 const gate=await call('/admin');assert.equal(gate.status,303);assert.equal(gate.headers.get('location'),'/admin/login');
 const signed=await call('/admin/login',{method:'POST',headers:{origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({username:'admin',password:process.env.ADMIN_PASSWORD})});
@@ -21,10 +21,10 @@ const magalu=await call('/admin/magalu',{headers:{cookie}});assert.equal(magalu.
 const hotmart=await call('/admin/hotmart',{headers:{cookie}});assert.equal(hotmart.status,200);assert.match(await hotmart.text(),/Hotmart — produtos digitais/);
 const lom=await call('/admin/lomadee',{headers:{cookie}});assert.equal(lom.status,200);assert.match(await lom.text(),/Consultar ofertas e cupons oficiais/);
 const pr=await call('/admin/priority',{headers:{cookie}});assert.equal(pr.status,200);assert.match(await pr.text(),/Abastecimento diário dos grupos/);
-const desk=await call('/admin/daily-desk',{headers:{cookie}});assert.equal(desk.status,200);const deskHtml=await desk.text();assert.match(deskHtml,/Preparar ofertas em lote/);assert.match(deskHtml,/Anúncios preparados automaticamente/);assert.match(deskHtml,/Magalu: pesquisa web ou fonte autorizada configurada/);
+const desk=await call('/admin/daily-desk',{headers:{cookie}});assert.equal(desk.status,200);const deskHtml=await desk.text();assert.match(deskHtml,/Preparar ofertas em lote/);assert.match(deskHtml,/Anúncios preparados automaticamente/);assert.ok(/Magalu: pesquisa web ou fonte autorizada configurada/.test(deskHtml),'Flag Magalu ausente no painel');
 const meli=await call('/admin/mercado-livre',{headers:{cookie}});assert.equal(meli.status,200);assert.match(await meli.text(),/Capturar produto elegível/);
 const integrations=await call('/admin/integrations',{headers:{cookie}});assert.equal(integrations.status,200);assert.match(await integrations.text(),/Marcas Lomadee \(12\)/);
 const out=await call('/admin/logout',{method:'POST',headers:{origin,cookie,'content-type':'application/x-www-form-urlencoded'},body:''});assert.equal(out.status,303);
 assert.equal((await call('/admin',{headers:{cookie}})).status,303);
 console.log('Publicação verificada: '+origin+' | versão '+health.version);
-appendFileSync(process.env.GITHUB_STEP_SUMMARY,'## MaisBarato IA publicado\n\n- Site: '+origin+'\n- Painel: '+origin+'/admin\n- Versão: '+health.version+'\n- Login remoto: aprovado\n- Dados e configurações existentes preservados; nenhuma ativação comercial realizada.\n');
+appendFileSync(process.env.GITHUB_STEP_SUMMARY,'## MaisBarato IA publicado\n\n- Site: '+origin+'\n- Painel: '+origin+'/admin\n- Versão: '+health.version+'\n- Login remoto: aprovado\n- Dados e configurações existentes preservados; pesquisa Magalu habilitada, envio desativado.\n');
