@@ -6,7 +6,7 @@ import {inviteUrl,inWindow,publicEligible,campaignKey} from '../src/domain.js';
 import worker from '../src/worker.js';
 function fixture(){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');
- for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql','0010_review_queue.sql','0011_commercial_priority.sql','0012_lomadee_api.sql','0013_lomadee_reconciliation.sql','0014_admin_sessions.sql','0015_site_settings.sql','0016_religious_community.sql','0017_category_provenance.sql','0018_hybrid_integrations.sql','0019_assisted_publication.sql','0020_offer_economics.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
+ for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql','0010_review_queue.sql','0011_commercial_priority.sql','0012_lomadee_api.sql','0013_lomadee_reconciliation.sql','0014_admin_sessions.sql','0015_site_settings.sql','0016_religious_community.sql','0017_category_provenance.sql','0018_hybrid_integrations.sql','0019_assisted_publication.sql','0020_offer_economics.sql','0021_external_price_checks.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
  const prepare=sql=>({bind(...args){return {first:async()=>sqlite.prepare(sql).get(...args)??null,all:async()=>({results:sqlite.prepare(sql).all(...args)}),run:async()=>({meta:{changes:sqlite.prepare(sql).run(...args).changes}})};}});
  const DB={prepare,async batch(stmts){sqlite.exec('BEGIN');try{const out=[];for(const s of stmts)out.push(await s.run());sqlite.exec('COMMIT');return out;}catch(e){sqlite.exec('ROLLBACK');throw e;}}};
  const env={DB,APP_ENV:'dev',AUTH_MODE:'access',ACCESS_AUD:'test-aud',ADMIN_EMAILS:'admin@example.test'};
@@ -379,4 +379,18 @@ test('Mercado Livre: captura individual, confirmação de elegibilidade e nenhum
  assert.equal(f.sqlite.prepare('SELECT provider FROM listings').get().provider,'mercado-livre');
  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM assisted_publications').get().n,0);
  f.env.APP_ENV='production';assert.notEqual((await f.post('/admin/integrations/meli-capture',data)).status,303);
+});
+
+import {saveExternalCheck,externalChecks,researchQueries} from '../src/external-research.js';
+test('investigação externa guarda referências negativas, revoga elegibilidade e expira',async()=>{
+ const f=lomadeeFixture(),db=f.env.DB,now=f.now;
+ const o=f.sqlite.prepare("SELECT * FROM price_observations WHERE id='lom-o'").get();
+ const input=new URLSearchParams({observation:'lom-o',seller:'Outra loja',source_url:'https://other.example/produto',price_cents:'900',conditions:'Mesmo produto novo e pagamento à vista',evidence:'Fixture de conferência da variante e estoque',attested:'on'});
+ assert.equal((await reviewData(db,'lom-o',now)).analysis.eligible,true);
+ await saveExternalCheck(db,input,'admin',now);assert.equal((await externalChecks(db,o,now)).length,1);
+ assert.equal((await reviewData(db,'lom-o',now)).analysis.economics.reason,'cheaper_equivalent');
+ assert.equal((await reviewData(db,'lom-o',now)).analysis.eligible,false);
+ await assert.rejects(saveExternalCheck(db,new URLSearchParams({...Object.fromEntries(input),seller:'Loja'}),'admin',now));
+ assert.equal((await externalChecks(db,o,new Date(now.getTime()+6*3600000))).length,0);
+ assert.equal(researchQueries({title:'Panela',category_original:''}).length,3);
 });
