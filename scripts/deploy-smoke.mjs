@@ -5,10 +5,10 @@ assert.match(origin||'',/^https:\/\/maisbarato-ia\.[a-z0-9-]+\.workers\.dev$/);
 const call=(path,opts={})=>fetch(origin+path,{...opts,redirect:'manual',signal:AbortSignal.timeout(15000)});
 let health;
 for(let n=0;n<8;n++){
- try{const r=await call('/health');if(r.ok){health=await r.json();if(health.ok&&health.version==='0.33.0')break;}}catch{}
+ try{const r=await call('/health');if(r.ok){health=await r.json();if(health.ok&&health.version==='0.34.0')break;}}catch{}
  await new Promise(r=>setTimeout(r,3000));
 }
-assert.ok(health?.ok,'Health check falhou');assert.equal(health.version,'0.33.0');
+assert.ok(health?.ok,'Health check falhou');assert.equal(health.version,'0.34.0');
 const landing=await call('/');assert.equal(landing.status,200);const html=await landing.text();assert.match(html,/offer-scene/);assert.match(html,/Oferta fictícia/);assert.match(html,/<div class="tech-strip">/);assert.doesNotMatch(html,/<div class="tech-eyebrow">|<div class="tech-trust">/);assert.match(landing.headers.get('content-security-policy'),/images\.pexels\.com/);
 const gate=await call('/admin');assert.equal(gate.status,303);assert.equal(gate.headers.get('location'),'/admin/login');
 const signed=await call('/admin/login',{method:'POST',headers:{origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({username:'admin',password:process.env.ADMIN_PASSWORD})});
@@ -17,7 +17,7 @@ const admin=await call('/admin',{headers:{cookie}});assert.equal(admin.status,20
 assert.equal((await call('/admin/setup',{headers:{cookie}})).status,200);
 assert.equal((await call('/admin/assisted',{headers:{cookie}})).status,200);
 const radar=await call('/admin/radar',{headers:{cookie}});assert.equal(radar.status,200);assert.match(await radar.text(),/Economia comprovada/);
-const magalu=await call('/admin/magalu',{headers:{cookie}});assert.equal(magalu.status,200);const magaluHtml=await magalu.text();assert.match(magaluHtml,/magazinein_1589922/);assert.match(magaluHtml,/Listas oficiais e geração em lote/);
+const magalu=await call('/admin/magalu',{headers:{cookie}});assert.equal(magalu.status,200);const magaluHtml=await magalu.text();assert.match(magaluHtml,/magazinein_1589922/);assert.match(magaluHtml,/Listas oficiais e geração em lote/);assert.match(magaluHtml,/Importar seleção promocional em lote/);
 const meli=await call('/admin/mercado-livre',{headers:{cookie}});assert.equal(meli.status,200);assert.match(await meli.text(),/Capturar produto elegível/);
 const integrations=await call('/admin/integrations',{headers:{cookie}});assert.equal(integrations.status,200);assert.match(await integrations.text(),/Marcas Lomadee \(12\)/);
 const out=await call('/admin/logout',{method:'POST',headers:{origin,cookie,'content-type':'application/x-www-form-urlencoded'},body:''});assert.equal(out.status,303);
