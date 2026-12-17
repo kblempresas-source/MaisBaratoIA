@@ -1,0 +1,28 @@
+name: Cobertura diária e configuração comercial
+on:
+  push:
+    branches: ['feat/bloco-a-fundacao']
+    paths: ['.github/workflows/daily-coverage-check.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      MB_D1_ID: ${{ secrets.MB_D1_ID }}
+    steps:
+      - name: Conferir grupos e permissões sem expor convites
+        run: |
+          node --input-type=module <<'JS'
+          const e=process.env,root='https://api.cloudflare.com/client/v4/accounts/'+e.CLOUDFLARE_ACCOUNT_ID+'/d1/database/'+e.MB_D1_ID;
+          const headers={authorization:'Bearer '+e.CLOUDFLARE_API_TOKEN,'content-type':'application/json'};
+          async function call(path,body){const r=await fetch(root+path,{headers,method:body?'POST':'GET',...(body?{body:JSON.stringify(body)}:{}),redirect:'error',signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('HTTP '+r.status);const d=await r.json();if(!d.success)throw Error('Consulta recusada');return d.result;}
+          if((await call('')).name!=='maisbarato-ia-db')throw Error('Banco divergente');
+          async function query(sql){return (await call('/query',{sql}))[0].results;}
+          console.log('GRUPOS '+JSON.stringify(await query("SELECT slug,name,kind,daily_limit,min_score,requires_history,requires_coupon,requires_expiry,provider_filter,category_include FROM communities WHERE status='active' AND invite_verified=1 AND admins_confirmed=1 ORDER BY sort_order")));
+          console.log('POLITICAS '+JSON.stringify(await query("SELECT provider,catalog,links,channel_allowed,history_allowed,retention_days,CASE WHEN verified_at IS NOT NULL AND evidence<>'' THEN 1 ELSE 0 END verified FROM provider_policies WHERE provider IN ('magalu','lomadee')")));
+          console.log('ESTADO '+JSON.stringify(await query("SELECT (SELECT COUNT(*) FROM price_observations WHERE evidence_kind='manual_authorized') observations,(SELECT COUNT(*) FROM affiliate_links) links,(SELECT COUNT(*) FROM assisted_publications) publications,(SELECT enabled FROM settings WHERE id=1) scheduling")));
+          JS
