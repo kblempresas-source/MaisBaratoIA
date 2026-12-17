@@ -12,7 +12,7 @@ import {providerCapabilities,requireHistoryPolicy,importBatch,runLomadee,saveAff
 import {requireLomadeeOrganization} from './lomadee-scope.js';
 import {generateDraft} from './ai.js';
 import {providerPage} from './provider-view.js';
-import {assistedOffer,hybridData} from './hybrid-integrations.js';
+import {assistedOffer,hybridData,resolveLomadeeRegistry} from './hybrid-integrations.js';
 import {enqueueAssisted,assistedAction,assistedRows,assistedPage} from './assisted-publication.js';
 import {changeHunt,listHunts,scheduledCycle} from './scheduler.js';
 import {huntPage} from './hunt-view.js';
@@ -83,6 +83,7 @@ async function admin(req,env,ctx,url){
  }
  const identity=await adminIdentity(env,ctx,req);if(!identity)return env.AUTH_MODE!=='access'&&req.method==='GET'?redirect('/admin/login'):error('Acesso administrativo restrito.',403);
  if(url.pathname==='/admin/logout'&&req.method==='POST'){try{await form(req);}catch{return error('Solicitação inválida.',400);}return new Response(null,{status:303,headers:{location:'/admin/login','set-cookie':await logout(env,req),'cache-control':'no-store'}});}
+ env=await resolveLomadeeRegistry(env);
  const actor=identity.email,db=env.DB,p=url.pathname;
  if(req.method!=='GET'&&identity.role!=='admin'){
   const allowed=identity.role==='operator'&&(p.startsWith('/admin/communities/')||p.startsWith('/admin/campaigns/')||p==='/admin/radar/import'||p==='/admin/editorial'||p.startsWith('/admin/queue/'));
@@ -180,7 +181,7 @@ async function admin(req,env,ctx,url){
  return redirect('/admin?saved=1');
 }
 export default {
- async scheduled(controller,env,ctx){ctx.waitUntil(scheduledCycle(env,new Date(controller.scheduledTime)));},
+ async scheduled(controller,env,ctx){ctx.waitUntil((async()=>scheduledCycle(await resolveLomadeeRegistry(env),new Date(controller.scheduledTime)))());},
  async fetch(req,env,ctx){
   const url=new URL(req.url),p=url.pathname;
   try{
