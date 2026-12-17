@@ -1,6 +1,7 @@
 import {providerKeys,textField,integer,inWindow} from './domain.js';
 import {lomadeeOrganizations,requireLomadeeOrganization,directBrand,lomadeePriceUnits,lomadeePriceCents} from './lomadee-scope.js';
 import {observationInput} from './intelligence.js';
+import {catalogSignal} from './offer-economics.js';
 import {storeObservation} from './catalog.js';
 import {gtinKey} from './offer-comparison.js';
 import {lomadeePhysical,classifyLomadee} from './lomadee-product.js';
@@ -49,10 +50,9 @@ async function readJson(response){
 export function normalizeLomadee(body,now=new Date(),units=null){
  if(!Array.isArray(body?.data))throw Error('provider_schema');
  const result=[];
- for(const p of body.data.slice(0,20)){
+ for(const p of body.data.slice(0,50)){
   if(p.available!==true||typeof p.name!=='string'||typeof p.organizationId!=='string'||!p.id)continue;
-  for(const o of (Array.isArray(p.options)?p.options:[])){
-   if(result.length>=20)return result;
+  for(const o of (Array.isArray(p.options)?p.options.slice(0,200):[])){
    if(o.available!==true||!o.id||typeof o.seller!=='string'||!o.seller||!Array.isArray(o.pricing)||o.pricing.length!==1)continue;
    // Commercial calls supply explicit units; null is only the legacy documented-cent diagnostic mode.
    const price=lomadeePriceCents(o.pricing[0]?.price,units===null?'cents':units.get(p.organizationId));if(price===null)continue;
@@ -63,12 +63,13 @@ export function normalizeLomadee(body,now=new Date(),units=null){
    result.push({provider:'lomadee',external_id:(p.organizationId+':'+p.id).slice(0,120),variant:String(o.id).slice(0,120),gtin,title:p.name.slice(0,180),category:category.slice(0,100),category_original,category_source,classification_evidence,category_segment:segment,merchant:o.seller.slice(0,120),condition:'new',source_ref:('lomadee:catalog:'+p.organizationId+':'+p.id+':'+o.id).slice(0,300),observed_at:now.toISOString(),price_cents:price,list_price_cents:listPrice,shipping_cents:null,available:true,caveats:'Condição do produto a confirmar antes de publicar.'});
   }
  }
- return result;
+ // Prioritize research signals, never treat them as verified discounts. Bound D1 imports.
+ return result.sort((a,b)=>(catalogSignal(b)?.saving_pct??0)-(catalogSignal(a)?.saving_pct??0)||(catalogSignal(b)?.saving_cents??0)-(catalogSignal(a)?.saving_cents??0)).slice(0,20);
 }
 export async function searchLomadee(apiKey,query,fetcher=fetch,now=new Date(),organizations=null,units=null){
  if(typeof apiKey!=='string'||!apiKey||apiKey.length>512)throw Error('provider_credentials_missing');
  query=textField(query,2,100,'Busca');
- const url=new URL('https://api.lomadee.com.br/affiliate/products');url.searchParams.set('search',query);url.searchParams.set('limit','10');url.searchParams.set('isAvailable','true');if(organizations?.size)url.searchParams.set('organizationIds',[...organizations].join(','));
+ const url=new URL('https://api.lomadee.com.br/affiliate/products');url.searchParams.set('search',query);url.searchParams.set('limit','50');url.searchParams.set('isAvailable','true');if(organizations?.size)url.searchParams.set('organizationIds',[...organizations].join(','));
  const res=await fetcher(url.toString(),{headers:{'x-api-key':apiKey,accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(12000)});
  return normalizeLomadee(await readJson(res),now,units);
 }
