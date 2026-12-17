@@ -1,5 +1,9 @@
 # MaisBarato IA — contexto de retomada
 
+## Lomadee — conexão real validada, 17/12/2026 09:56 MS
+[Deploy 50069368964](https://github.com/kblempresas-source/MaisBaratoIA/actions/runs/50069368964), SHA d4e024467353f5afe4ecbd6d5a6b525ccb954fab: API canais e catálogo HTTP 200; 1 canal retornado e ativo; amostra de 10 produtos, 10 variantes normalizáveis. Secret LOMADEE_API_KEY vinculado ao Worker, versão Cloudflare edbe3b26-f877-4fd7-a580-5a210a9c3ced; /health 0.22.0 e smoke remoto aprovados, 54/54 testes Node. Diagnóstico executado no runner, não é coleta pelo Worker. Nenhum produto persistido, link gerado ou envio. Flags comerciais permanecem desativadas. Próximo: identificar canal/campanhas elegíveis e permissões comerciais, validar retenção e custo antes da coleta. Shopee aguarda aprovação de API. Não solicitar novamente chave Lomadee.
+
+
 ## Checkpoint comercial — 17/12/2026
 17/12/2026: titular informou solicitação de API Shopee pendente de resposta; conta Lomadee criada e secret LOMADEE_API_KEY cadastrado no GitHub. Diagnóstico somente leitura de canais e catálogo, sem armazenamento de dados brutos; publicação do secret no Worker condicionada ao sucesso. Não ativar coleta, cron, links, pedidos, IA ou envio até política e configuração comercial. Próximo: conferir resultado do workflow, canal ativo, marcas/campanhas, retenção e autorização.
 Revisão 1.2.5 · 17/12/2026 · TOORU
