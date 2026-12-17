@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   verify:
-    if: github.run_attempt == 1
+    if: ${{ false }} # Piloto concluído em 50125146994; não repetir POST.
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
