@@ -7,7 +7,7 @@ const safeText=(v,max)=>typeof v==='string'&&v.trim().length>=2&&v.length<=max&&
 const id=v=>typeof v==='string'&&/^[a-z0-9_-]{1,100}$/i.test(v);
 const cents=v=>Number.isSafeInteger(v)&&v>0&&v<=100000000;
 async function json(fetcher,url,body){
- const r=await fetcher(url,{method:body?'POST':'GET',redirect:'error',headers:{accept:'application/json',...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(15000)});
+ const r=await fetcher(url,{method:body?'POST':'GET',redirect:'manual',headers:{accept:'application/json',...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(15000)});
  if(!r.ok){await r.body?.cancel();throw Error('HTTP '+r.status);}
  const reader=r.body?.getReader();if(!reader)throw Error('Resposta vazia');let n=0;const parts=[];
  try{while(true){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>512000){await reader.cancel();throw Error('Resposta excede limite');}parts.push(value);}}finally{reader.releaseLock();}
