@@ -1,4 +1,5 @@
 import {radar} from './catalog.js';
+import {economyCurrent} from './offer-economics.js';
 import {shippingNotice,affiliateNotice} from './intelligence.js';
 import {comparisonFor,appendComparison,comparisonCurrent} from './offer-comparison.js';
 import {verifiedHostUrl} from './providers.js';
@@ -21,6 +22,7 @@ export async function saveReview(db,f,actor,now=new Date()){
  const d=await reviewData(db,oid,now);if(!d||!d.communities.some(g=>g.slug===group))throw Error('Observação ou comunidade inválida');
  if(state==='approved'){
   if(f.get('attested')!=='on'||!d.analysis.eligible||!d.groups.includes(group))throw Error('Confirme a revisão e elegibilidade da oferta');
+  if(!d.analysis.simulation&&!economyCurrent(content,d.analysis))throw Error('Confirme a economia verificada no texto');
   if(!d.analysis.simulation&&(!d.href||!content.includes(d.href)))throw Error('Confirme o link autorizado');
   if(!comparisonCurrent(content,d.comparison))throw Error('Confirme a comparação atualizada de preços');
   if(d.o.caveats&&!content.includes(d.o.caveats))throw Error('Ressalva relevante ausente');
