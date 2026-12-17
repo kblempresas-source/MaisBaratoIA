@@ -14,7 +14,7 @@ export function evidenceDraft(row,selection){
  return [row.o.title,'Preço do produto: '+money(row.o.price_cents),shippingNotice,...(!row.analysis.simulation&&economyLine(row.analysis)?[economyLine(row.analysis)]:[]),...order.map(k=>sections[k]),'Preço, estoque e condições podem mudar.',affiliateNotice,'Rascunho interno — revisão e link comissionado pendentes.'].join('\n');
 }
 export async function generateDraft(db,env,oid,now=new Date()){
- const row=(await radar(db,now)).find(x=>x.o.id===oid);if(!row||!row.analysis.fresh||(!row.analysis.simulation&&!row.analysis.eligible))throw Error('Observação inválida ou expirada');
+ const row=(await radar(db,now,oid)).find(x=>x.o.id===oid);if(!row||!row.analysis.fresh||(!row.analysis.simulation&&!row.analysis.eligible))throw Error('Observação inválida ou expirada');
  const s=await first(db,'SELECT * FROM settings WHERE id=1');if(!inWindow(s,now))throw Error('Fora da janela operacional');
  if(row.analysis.simulation){
   const draft=evidenceDraft(row,{order:[]});return {draft,simulation:true};
