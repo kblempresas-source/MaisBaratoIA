@@ -420,7 +420,7 @@ test('Magalu OneLink preserva URL original, exige destino equivalente e rejeita 
  assert.equal(magaluLinkForObservation(link+'?x=1',dest,'12345'),null);
 });
 
-import {parseMagaluCodes,resolvedMagalu,normalizeMagaluBatch,generateMagaluBatch,confirmMagaluCandidate,findMagaluCodes} from '../src/magalu-batch.js';
+import {parseMagaluCodes,resolvedMagalu,normalizeMagaluBatch,generateMagaluBatch,confirmMagaluCandidate,findMagaluCodes,magaluCommercialPrice} from '../src/magalu-batch.js';
 test('Magalu lote: códigos oficiais, alias e promotor exatos, sem preço presumido',()=>{
  const codes=parseMagaluCodes('12345, 12345; https://www.magazineluiza.com.br/panela/p/67890/ud/pan/');
  assert.deepEqual(codes,['12345','67890']);assert.throws(()=>parseMagaluCodes('https://example.test/p/12345'));
@@ -438,7 +438,7 @@ test('Magalu lote: elegibilidade, trava de repetição, confirmação e fila des
  f.sqlite.exec("UPDATE settings SET enabled=1,days_mask=127,start_minute=0,end_minute=1439; UPDATE provider_policies SET catalog=1,links=1,channel_allowed=1,history_allowed=1,retention_days=365,verified_at='2026-12-17',evidence='fixture',affiliate_hosts='magazineluiza.onelink.me' WHERE provider='magalu'; INSERT INTO listings(id,provider,external_id,variant,title,category,merchant,condition) VALUES('mag-list','magalu','12345','v','Panela','Casa','Magalu','new')");
  f.sqlite.prepare("INSERT INTO price_observations(id,listing_id,source_ref,observed_at,price_cents,available,evidence_kind) VALUES('mag-o','mag-list','fixture',?,1000,1,'manual_authorized')").run(now.toISOString());
  let calls=0;const dest='https://www.magazineluiza.com.br/panela/p/12345/ud/pan/',href='https://magazineluiza.onelink.me/589508454/abc12345';
- const fake=async(url,opts)=>{calls++;assert.equal(new URL(url).hostname,'ia.magalu.com.br');return url.includes('resolve-store')?Response.json({status:'success',store_name:'in_1589922',promoter_id:'123'}):Response.json({store_name:'in_1589922',promoter_id:'123',links:[{navigation_id:'12345',promoter_id:'123',canonical_product_url:dest,affiliate_url:href}]});};
+ const fake=async(url,opts)=>{calls++;assert.equal(new URL(url).hostname,'ia.magalu.com.br');return url.includes('resolve-store')?Response.json({status:'success',store_name:'in_1589922',promoter_id:'123'}):Response.json({store_name:'in_1589922',promoter_id:'123',links:[{navigation_id:'12345',promoter_id:'123',canonical_product_url:dest,affiliate_url:href,current_price:10,original_price:15,discount_pct:33.3}]});};
  await assert.rejects(generateMagaluBatch(env,['mag-o'],'admin',now,fake));assert.equal(calls,0);
  assert.equal((await findMagaluCodes(db,'12345 98765',now))[0].status,'observed');
  await savePlatformPromotion(db,new URLSearchParams({observation:'mag-o',reference_cents:'1500',effective_cents:'1000',source_url:dest,label:'Promoção oficial',conditions:'Pagamento à vista',evidence:'Fixture de promoção explícita e estoque',attested:'on'}),'admin',now);
@@ -507,4 +507,21 @@ test('Hotmart: produto digital, promoção, pagamento único e link próprio pre
  await saveDigitalCandidate(env,form,'admin',now);await saveDigitalCandidate(env,form,'admin',now);
  assert.equal((await hotmartData(f.env.DB,now)).rows.length,1);assert.equal((await hotmartData(f.env.DB,new Date(now.getTime()+6*3600000))).rows.length,0);
  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM publication_jobs').get().n,0);assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM listings').get().n,0);
+});
+
+import {campaignCandidates,readLomadeeCampaigns} from '../src/lomadee-campaigns.js';
+test('Magalu API BRL: preço e desconto coerentes, divergência de campos rejeitada',()=>{
+ assert.deepEqual(magaluCommercialPrice({current_price:229.26,original_price:349.63,price:229.26,price_from:349.63,discount_pct:34.4}),{current:22926,reference:34963});
+ assert.equal(magaluCommercialPrice({current_price:229.26,original_price:349.63,price:199,discount_pct:34.4}),null);
+ assert.equal(magaluCommercialPrice({current_price:229.26,original_price:349.63,discount_pct:50}),null);
+});
+test('Lomadee campanhas: apenas marca, período e canal exatos, sem persistir nem publicar',async()=>{
+ const f=lomadeeFixture(),now=f.now,env={...f.env,LOMADEE_CAMPAIGNS_ENABLED:'true'};
+ const item={id:'offer1',name:'Campanha de teste',organizationId:'org',status:'onTime',type:'Offer',offerType:'Url',period:{startAt:new Date(now.getTime()-60000).toISOString(),endAt:new Date(now.getTime()+60000).toISOString()},url:'https://store.example/p',channels:[{availableChannel:{id:'channel'},shortUrls:['https://lmdee.link/fixture']}]};
+ const body={data:[item,{...item,id:'wrong',organizationId:'elsewhere'},{...item,id:'expired',period:{...item.period,endAt:now.toISOString()}}]};
+ const rows=campaignCandidates(body,'org','channel',now);assert.equal(rows.length,1);assert.equal(rows[0].needsProductValidation,true);assert.equal(rows[0].href,'https://lmdee.link/fixture');
+ let calls=0;const form=new URLSearchParams({organization:'org',page:'1'}),fake=async url=>{calls++;assert.equal(new URL(url).searchParams.get('organizationId'),'org');return Response.json(body)};
+ await assert.rejects(readLomadeeCampaigns({...env,LOMADEE_CAMPAIGNS_ENABLED:'false'},form,now,fake));assert.equal(calls,0);
+ assert.equal((await readLomadeeCampaigns(env,form,now,fake)).length,1);assert.equal(calls,1);
+ assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM publication_jobs').get().n,0);
 });
