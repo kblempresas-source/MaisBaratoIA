@@ -1,6 +1,7 @@
 import {reserveAI,markAIUncertain,settleAI} from './commercial.js';
 import {inWindow} from './domain.js';
 import {radar} from './catalog.js';
+import {shippingNotice,affiliateNotice} from './intelligence.js';
 const first=(db,s,...p)=>db.prepare(s).bind(...p).first();
 export function evidenceDraft(row,selection){
  const available=['facts','caveats','history','coupon'].filter(k=>k==='history'?row.analysis.history?.positive:row.o[k]);
@@ -8,8 +9,8 @@ export function evidenceDraft(row,selection){
  // No generated factual claims. AI chooses the order of verified source sections only. Material caveats cannot be dropped.
  const order=[...selection.order,...available.filter(k=>!selection.order.includes(k))];
  const money=n=>(n/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
- const sections={facts:row.o.facts,caveats:'Atenção: '+row.o.caveats,history:row.analysis.history?.positive?'Total '+row.analysis.history.saving_pct.toFixed(1)+'% abaixo da mediana observada em '+row.analysis.history.days+' dias.':'',coupon:'Cupom informado: '+row.o.coupon+' (confirme as condições).'};
- return [row.o.title,'Preço informado: '+money(row.o.price_cents),row.o.shipping_cents===null?'Frete não informado.':'Total informado: '+money(row.o.price_cents+row.o.shipping_cents),...order.map(k=>sections[k]),'Preço, estoque e condições podem mudar. Podemos receber comissão.','Rascunho interno — revisão e link comissionado pendentes.'].join('\n');
+ const sections={facts:row.o.facts,caveats:'Atenção: '+row.o.caveats,history:row.analysis.history?.positive?'Preço do produto '+row.analysis.history.saving_pct.toFixed(1)+'% abaixo da mediana observada em '+row.analysis.history.days+' dias.':'',coupon:'Cupom informado: '+row.o.coupon+' (confirme as condições).'};
+ return [row.o.title,'Preço do produto: '+money(row.o.price_cents),shippingNotice,...order.map(k=>sections[k]),'Preço, estoque e condições podem mudar.',affiliateNotice,'Rascunho interno — revisão e link comissionado pendentes.'].join('\n');
 }
 export async function generateDraft(db,env,oid,now=new Date()){
  const row=(await radar(db,now)).find(x=>x.o.id===oid);if(!row||!row.analysis.fresh)throw Error('Observação inválida ou expirada');

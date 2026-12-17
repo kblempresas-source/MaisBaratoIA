@@ -29,7 +29,7 @@ export async function commercialRanking(db,now=new Date()){
   const term=map.get(row.o.id),policy=pol.get(row.o.provider),allowed=row.analysis.simulation||Boolean(policy?.links&&policy?.reports&&policy?.verified_at&&policy?.evidence);
   const valid=term&&allowed&&row.analysis.fresh&&Date.parse(term.expires_at)>now.getTime();
   const gross=valid?grossCommission(term):null;
-  const total=row.o.shipping_cents==null?null:row.o.price_cents+row.o.shipping_cents;
+  const total=row.o.price_cents;
   const matches=demands.filter(d=>key(d.category)===key(row.o.category)&&key(row.o.title).includes(key(d.title))&&(d.max_cents==null||(total!=null&&total<=d.max_cents))).length;
   return {...row,commercial:{gross_cents:gross,terms:term??null,demand_matches:matches,ready:row.analysis.eligible&&row.groups.length>0}};
  });

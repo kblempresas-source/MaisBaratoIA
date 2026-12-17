@@ -1,4 +1,4 @@
-import {total} from './intelligence.js';
+import {productPrice as total,shippingNotice} from './intelligence.js';
 const all=async(db,s,...p)=>(await db.prepare(s).bind(...p).all()).results;
 const first=(db,s,...p)=>db.prepare(s).bind(...p).first();
 const money=n=>(n/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -19,11 +19,11 @@ export async function comparisonFor(db,o,now=new Date()){
  const at=now.toISOString(),since=new Date(now.getTime()-6*3600000).toISOString();
  const rows=await all(db,`SELECT l.provider,l.merchant,l.condition,l.id listing_id,p.id,p.price_cents,p.shipping_cents,p.coupon,p.expires_at,p.observed_at,p.evidence_kind
  FROM equivalence_keys e JOIN listings l ON l.id=e.listing_id JOIN price_observations p ON p.listing_id=l.id
- WHERE e.equivalence_key=? AND l.condition=? AND p.evidence_kind=? AND p.available=1 AND p.shipping_cents IS NOT NULL
+ WHERE e.equivalence_key=? AND l.condition=? AND p.evidence_kind=? AND p.available=1 AND p.price_cents>0
  AND p.observed_at>=? AND p.observed_at<=? AND (p.expires_at IS NULL OR p.expires_at>?)
  AND p.id=(SELECT n.id FROM price_observations n WHERE n.listing_id=l.id AND n.evidence_kind=p.evidence_kind ORDER BY n.observed_at DESC LIMIT 1)
  AND (p.evidence_kind='simulation' OR EXISTS(SELECT 1 FROM provider_policies q WHERE q.provider=l.provider AND q.catalog=1 AND q.history_allowed=1 AND q.retention_days>0 AND q.channel_allowed=1 AND q.verified_at IS NOT NULL AND length(q.evidence)>0 AND datetime(p.observed_at)>datetime(?,'-'||q.retention_days||' days')))
- ORDER BY p.price_cents+p.shipping_cents,p.id LIMIT 100`,identity.equivalence_key,o.condition,o.evidence_kind,since,at,at,at);
+ ORDER BY p.price_cents,p.id LIMIT 100`,identity.equivalence_key,o.condition,o.evidence_kind,since,at,at,at);
  const chosen=rows.find(x=>x.id===o.id);const key=JSON.stringify([identity.equivalence_key,o.condition,o.evidence_kind]);
  if(!chosen)return {key,lines:[],offers:[]};
  const distinct=new Map([[shop(chosen),chosen]]);
@@ -31,7 +31,7 @@ export async function comparisonFor(db,o,now=new Date()){
  const alternatives=[...distinct.values()].filter(x=>x.id!==chosen.id).sort((a,b)=>total(a)-total(b)||a.id.localeCompare(b.id)).slice(0,4);
  if(!alternatives.length)return {key,lines:[],offers:[]};
  const offers=[chosen,...alternatives].sort((a,b)=>total(a)-total(b)||a.id.localeCompare(b.id));
- const lines=[comparisonHeading,...offers.map(x=>'- '+shop(x)+': '+money(total(x))+' (produto '+money(x.price_cents)+' + frete '+money(x.shipping_cents)+')'+(x.id===chosen.id?' — selecionada':'')+(x.coupon?' · Cupom informado; conferir condições.':'')),'Valores observados, com frete informado; condições, CEP e disponibilidade podem variar.'];
+ const lines=[comparisonHeading,...offers.map(x=>'- '+shop(x)+': '+money(total(x))+(x.id===chosen.id?' — selecionada':'')+(x.coupon?' · Cupom informado; conferir condições.':'')),'Valores dos produtos, sem frete. '+shippingNotice+' Condições e disponibilidade podem variar.'];
  return {key,lines,offers};
 }
 export function appendComparison(draft,comparison){

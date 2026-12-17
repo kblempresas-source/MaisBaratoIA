@@ -60,7 +60,7 @@ export function normalizeLomadee(body,now=new Date()){
    if(!lomadeePhysical(p.name+' '+(typeof o.name==='string'?o.name:''),cats)||!lomadeePhysical(p.name,category))continue;
    const gtin=gtinKey(o.ean)?String(o.ean).trim():undefined;
    // No inferred free shipping, ratings, seller trust, condition, or promotional discount.
-   result.push({provider:'lomadee',external_id:(p.organizationId+':'+p.id).slice(0,120),variant:String(o.id).slice(0,120),gtin,title:p.name.slice(0,180),category:category.slice(0,100),merchant:o.seller.slice(0,120),condition:'new',source_ref:('lomadee:catalog:'+p.organizationId+':'+p.id+':'+o.id).slice(0,300),observed_at:now.toISOString(),price_cents:price,shipping_cents:null,available:true,caveats:'Frete e condição não verificados; revisar antes de publicar.'});
+   result.push({provider:'lomadee',external_id:(p.organizationId+':'+p.id).slice(0,120),variant:String(o.id).slice(0,120),gtin,title:p.name.slice(0,180),category:category.slice(0,100),merchant:o.seller.slice(0,120),condition:'new',source_ref:('lomadee:catalog:'+p.organizationId+':'+p.id+':'+o.id).slice(0,300),observed_at:now.toISOString(),price_cents:price,shipping_cents:null,available:true,caveats:'Condição do produto a confirmar antes de publicar.'});
   }
  }
  return result;
@@ -106,9 +106,9 @@ export async function verifyEquivalence(db,listingId,key,evidence,actor,now=new 
  await run(db,"INSERT INTO equivalence_keys(listing_id,equivalence_key,evidence,verified_at,reviewer) VALUES(?,?,?,?,?) ON CONFLICT(listing_id) DO UPDATE SET equivalence_key=excluded.equivalence_key,evidence=excluded.evidence,verified_at=excluded.verified_at,reviewer=excluded.reviewer",listingId,key,evidence,now.toISOString(),actor);
 }
 export async function compareEquivalent(db,now=new Date()){
- const rows=await all(db,`SELECT e.equivalence_key,l.id,l.title,l.provider,l.variant,l.condition,o.price_cents+o.shipping_cents total,o.observed_at,o.evidence_kind
+ const rows=await all(db,`SELECT e.equivalence_key,l.id,l.title,l.provider,l.variant,l.condition,o.price_cents total,o.observed_at,o.evidence_kind
  FROM equivalence_keys e JOIN listings l ON l.id=e.listing_id JOIN price_observations o ON o.listing_id=l.id
- WHERE (o.evidence_kind='simulation' OR EXISTS(SELECT 1 FROM provider_policies pp WHERE pp.provider=l.provider AND pp.catalog=1 AND pp.history_allowed=1 AND pp.retention_days>0 AND datetime(o.observed_at)>datetime('now','-'||pp.retention_days||' days'))) AND o.available=1 AND o.shipping_cents IS NOT NULL AND o.observed_at>=? AND o.observed_at<=? AND (o.expires_at IS NULL OR o.expires_at>?)
+ WHERE (o.evidence_kind='simulation' OR EXISTS(SELECT 1 FROM provider_policies pp WHERE pp.provider=l.provider AND pp.catalog=1 AND pp.history_allowed=1 AND pp.retention_days>0 AND datetime(o.observed_at)>datetime('now','-'||pp.retention_days||' days'))) AND o.available=1 AND o.price_cents>0 AND o.observed_at>=? AND o.observed_at<=? AND (o.expires_at IS NULL OR o.expires_at>?)
  AND o.id=(SELECT p.id FROM price_observations p WHERE p.listing_id=l.id AND p.evidence_kind=o.evidence_kind ORDER BY p.observed_at DESC LIMIT 1)
  ORDER BY e.equivalence_key,total LIMIT 200`,new Date(now.getTime()-6*3600000).toISOString(),now.toISOString(),now.toISOString());
  const groups=new Map();for(const r of rows){const key=JSON.stringify([r.equivalence_key,r.condition,r.evidence_kind]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(r);}

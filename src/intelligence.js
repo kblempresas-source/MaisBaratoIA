@@ -2,7 +2,11 @@ import {providerKeys,integer,textField,publicEligible,inWindow} from './domain.j
 const optional=(v,max,name)=>textField(v??'',0,max,name);
 const number=(v,min,max,label)=>v==null||v===''?null:(/^\d+(?:\.\d+)?$/.test(v)&&Number(v)>=min&&Number(v)<=max?Number(v):(()=>{throw Error(label+' inválido')})());
 const iso=(v,label)=>{if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(v)||!Number.isFinite(Date.parse(v)))throw Error(label+' inválido');const n=new Date(v).toISOString();if(n.slice(0,19)!==v.slice(0,19))throw Error(label+' inválido');return n;};
-export const total=o=>o.shipping_cents===null?null:o.price_cents+o.shipping_cents;
+// All public price comparisons are product-only. Freight depends on the recipient's CEP.
+export const productPrice=o=>Number.isSafeInteger(o.price_cents)&&o.price_cents>0?o.price_cents:null;
+export const total=productPrice;
+export const shippingNotice='Frete calculado pela loja conforme seu CEP.';
+export const affiliateNotice='Publicidade · Link de afiliado.';
 export function observationInput(f,{now=new Date(),simulation=false}={}){
  const g=k=>f.get(k),provider=g('provider'),condition=g('condition');
  if(!providerKeys.includes(provider)||!['new','used','refurbished'].includes(condition))throw Error('Provedor ou condição inválido');
@@ -51,10 +55,10 @@ export function matchCommunities(o,analysis,groups,global,now=new Date()){
 }
 export function draftText(o,a){
  const money=n=>(n/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
- const lines=[o.title,'Preço informado: '+money(o.price_cents),o.shipping_cents===null?'Frete não informado.':'Total com frete informado: '+money(total(o))];
+ const lines=[o.title,'Preço do produto: '+money(o.price_cents),shippingNotice];
  if(o.facts)lines.push(o.facts);if(o.caveats)lines.push('Atenção: '+o.caveats);
- if(a.history?.positive)lines.push('O total está '+a.history.saving_pct.toFixed(1).replace('.',',')+'% abaixo da mediana observada em '+a.history.days+' dias.');
+ if(a.history?.positive)lines.push('O preço do produto está '+a.history.saving_pct.toFixed(1).replace('.',',')+'% abaixo da mediana observada em '+a.history.days+' dias.');
  if(o.coupon)lines.push('Cupom informado: '+o.coupon+' (confirme as condições).');
- lines.push('Preço, estoque e condições podem mudar. Podemos receber comissão pela compra.','Rascunho interno — link comissionado e revisão pendentes.');
+ lines.push('Preço, estoque e condições podem mudar.',affiliateNotice,'Rascunho interno — link comissionado e revisão pendentes.');
  return lines.join('\n');
 }
