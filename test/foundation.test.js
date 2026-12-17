@@ -357,3 +357,18 @@ test('fila assistida exige gates, revisão e link; entrega declarada não é con
  assert.equal(f.sqlite.prepare('SELECT status FROM assisted_publications').get().status,'confirmed');
  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM publication_jobs').get().n,0);
 });
+
+import {mercadoLivreOffer} from '../src/mercado-livre.js';
+test('Mercado Livre: captura individual, confirmação de elegibilidade e nenhuma ativação de fila',async()=>{
+ const f=fixture();assert.equal((await f.call('/admin/mercado-livre')).status,403);
+ const page=await f.call('/admin/mercado-livre',{},f.admin);assert.equal(page.status,200);assert.match(await page.text(),/Capturar produto elegível/);
+ const data={provider:'shopee',external_id:'MLB123',variant:'azul',title:'Panela de pressão 3L',category:'',merchant:'Loja',condition:'new',source_url:'https://www.mercadolivre.com.br/p/MLB123',price_brl:'99,90',available:'on',attested:'on',affiliate_eligible:'on'};
+ assert.equal(mercadoLivreOffer(new URLSearchParams(data)).provider,'mercado-livre');
+ assert.throws(()=>mercadoLivreOffer(new URLSearchParams({...data,source_url:'https://www.mercadolivre.com.br/ofertas'})));
+ assert.throws(()=>mercadoLivreOffer(new URLSearchParams({...data,affiliate_eligible:''})));
+ assert.throws(()=>mercadoLivreOffer(new URLSearchParams({...data,condition:'used'})));
+ assert.equal((await f.post('/admin/integrations/meli-capture',data)).status,303);
+ assert.equal(f.sqlite.prepare('SELECT provider FROM listings').get().provider,'mercado-livre');
+ assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM assisted_publications').get().n,0);
+ f.env.APP_ENV='production';assert.notEqual((await f.post('/admin/integrations/meli-capture',data)).status,303);
+});
