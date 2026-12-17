@@ -1,11 +1,12 @@
 CREATE TABLE IF NOT EXISTS lomadee_brands (
  name TEXT PRIMARY KEY,
  organization_id TEXT UNIQUE,
+ channel_id TEXT,
  channel_matched INTEGER NOT NULL DEFAULT 0 CHECK(channel_matched IN (0,1)),
  sample_unit TEXT CHECK(sample_unit IN ('brl','cents')),
  sample_evidence TEXT NOT NULL DEFAULT '',
  matched_at TEXT,
- CHECK(channel_matched=0 OR (organization_id IS NOT NULL AND matched_at IS NOT NULL))
+ CHECK(channel_matched=0 OR (organization_id IS NOT NULL AND channel_id IS NOT NULL AND matched_at IS NOT NULL))
 );
 INSERT OR IGNORE INTO lomadee_brands(name,sample_unit,sample_evidence) VALUES
  ('Brinox','brl','Amostra 421.04 = R$421,04, conferida pelo titular'),
