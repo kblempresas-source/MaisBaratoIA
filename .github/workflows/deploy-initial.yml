@@ -27,8 +27,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Testes essenciais (0.26.0 — classificação interna)
-        run: npm run check && npm test
+      - name: Testes essenciais (0.27.0 — integrações híbridas)
+        run: npm run check && npm test && node --check scripts/register-lomadee-brands.mjs
       - name: Conferir configurações e destino
         run: node scripts/deploy-preflight.mjs
       - name: Gerar configuração do Worker
@@ -49,6 +49,10 @@ jobs:
           npm run deploy:production -- --keep-vars --secrets-file "$file"
       - name: Conferir site e acesso
         run: node scripts/deploy-smoke.mjs
+      - name: Vincular cadastro das 12 marcas ao canal confirmado (sem ativação)
+        env:
+          LOMADEE_API_KEY: ${{ secrets.LOMADEE_API_KEY }}
+        run: node scripts/register-lomadee-brands.mjs
       - name: Limpar configuração temporária
         if: always()
         run: rm -f wrangler.production.jsonc
