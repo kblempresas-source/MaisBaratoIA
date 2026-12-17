@@ -10,13 +10,13 @@ jobs:
   sample:
     if: github.ref == 'refs/heads/feat/bloco-a-fundacao'
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Extrair uma amostra pública de preço para conferência manual
+      - name: Consultar categorias registradas nas doze marcas piloto
         env:
           LOMADEE_API_KEY: ${{ secrets.LOMADEE_API_KEY }}
         run: node scripts/lomadee-catalog-sample.mjs

@@ -29,21 +29,29 @@ for(let page=1;page<=8;page++){
 }
 const brands=names.flatMap(name=>selected.get(name)?.size===1?[{name,id:[...selected.get(name)][0]}]:[]);
 console.log('Marcas do piloto com correspondência única e link disponível: '+brands.length+'/'+names.length);
-// User requested a single public product URL with its raw price, solely for unit validation.
-const b=brands.find(b=>b.name==='Brinox');if(!b)throw Error('Marca indisponível');
-const body=await get('/affiliate/products',{organizationIds:b.id,limit:15,isAvailable:true});
-if(!body||body.data.some(p=>p.organizationId!==b.id))throw Error('Amostra inválida');
-let found=false;
-for(const p of body.data){
- if(p.available!==true||typeof p.name!=='string'||!Array.isArray(p.options))continue;
- const options=p.options.filter(o=>o.available===true&&Array.isArray(o.pricing)&&o.pricing.length===1&&Number.isFinite(o.pricing[0].price)&&o.pricing[0].price>0);
- if(options.length!==1)continue;
- const o=options[0],price=o.pricing[0].price;if(Number.isInteger(price))continue;
- let u;try{u=new URL(p.url)}catch{continue;}
- if(u.protocol!=='https:'||!['www.brinox.com.br','brinox.com.br','www.brinoxshop.com.br','brinoxshop.com.br'].includes(u.hostname)||u.username||u.password||u.port||u.pathname==='/')continue;
- // Strip any tracking query and fragment: only the public product destination.
- const title=p.name.replace(/[\r\n\x00-\x1f]/g,' ').slice(0,180);
- console.log('EXEMPLO '+JSON.stringify({marca:b.name,produto:title,price,listPrice:Number.isFinite(o.pricing[0].listPrice)?o.pricing[0].listPrice:null,url:u.origin+u.pathname,categorias:Array.isArray(o.categories)?o.categories.length:0}));
- found=true;break;
+// Bounded survey of genuine registered categories, without persisting product data.
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let requests=0,products=0,options=0,registered=0,validBrinox=0,examples=0;const start=Date.now();
+async function catalog(params){if(requests>=24)return null;if(requests>0)await sleep(6500);requests++;return get('/affiliate/products',params);}
+for(const b of brands){
+ const body=await catalog({organizationIds:b.id,limit:50,isAvailable:true,page:1});
+ if(!body)continue;if(body.data.some(p=>p.organizationId!==b.id))throw Error('Filtro de organização divergente');
+ let n=0,cat=0,eligible=0,unknownUnit=0;
+ for(const p of body.data){
+  products++;if(!Array.isArray(p.options))continue;
+  for(const o of p.options){
+   n++;options++;
+   const cats=Array.isArray(o.categories)?o.categories.filter(c=>typeof c==='string'&&c.trim()):[];
+   if(!cats.length)continue;cat++;registered++;
+   if(b.name!=='Brinox'){unknownUnit++;continue;}
+   const rows=normalizeLomadee({data:[{...p,options:[o]}]},new Date(),new Map([[b.id,'brl']]));
+   if(!rows.length)continue;eligible++;validBrinox++;
+   if(examples>=2)continue;
+   let u;try{u=new URL(p.url)}catch{continue;}
+   if(u.protocol!=='https:'||!['www.brinox.com.br','brinox.com.br','www.brinoxshop.com.br','brinoxshop.com.br'].includes(u.hostname)||u.username||u.password||u.port||u.pathname==='/')continue;
+   console.log('CANDIDATO '+JSON.stringify({marca:b.name,produto:rows[0].title,price:o.pricing[0].price,centavos:rows[0].price_cents,categoria:rows[0].category,url:u.origin+u.pathname}));examples++;
+  }
+ }
+ console.log('MARCA_AMOSTRA '+JSON.stringify({marca:b.name,produtos:body.data.length,variantes:n,comCategoria:cat,normalizadas:eligible,unidadePendente:unknownUnit}));
 }
-if(!found)throw Error('Nenhuma amostra com URL pública e variante única');
+console.log('RESUMO '+JSON.stringify({requests,products,options,registered,validBrinox,examples,duracaoMs:Date.now()-start}));
