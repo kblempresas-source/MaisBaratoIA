@@ -28,23 +28,26 @@ jobs:
           const rows=q.d?.result?.[0]?.results;
           if(!q.ok||rows?.length!==12||new Set(rows.map(r=>r.channel_id)).size!==1||rows.some(r=>!r.organization_id||!r.channel_id))throw Error('Cadastro divergente');
           const channel=rows[0].channel_id,orgs=new Map(rows.map(r=>[r.organization_id,r.name]));
+          for(const brand of ['Brinox','Toymania','Candide']){
+          const selected=rows.find(r=>r.name===brand);if(!selected)continue;
           const u=new URL('https://api.lomadee.com.br/affiliate/campaigns');
-          u.searchParams.set('organizationIds',[...orgs.keys()].join(','));
-          u.searchParams.set('status','onTime');u.searchParams.set('types','Offer,GenericCoupon,PersonalCoupon');u.searchParams.set('limit','20');u.searchParams.set('page','1');
-          const res=await get(u,{headers:{'x-api-key':e.LOMADEE_API_KEY,accept:'application/json'}});
+          u.searchParams.set('organizationId',selected.organization_id);
+          u.searchParams.set('status','onTime');u.searchParams.set('types','Offer,GenericCoupon,PersonalCoupon');u.searchParams.set('limit','5');u.searchParams.set('page','1');
+          let res;try{res=await get(u,{headers:{'x-api-key':e.LOMADEE_API_KEY,accept:'application/json'}});}catch(e){console.log('CAMPANHAS_HTTP '+JSON.stringify({brand,error:e.name}));continue;}
           const data=res.d?.data;
-          console.log('CAMPANHAS_HTTP '+JSON.stringify({http:res.http,array:Array.isArray(data),total:res.d?.meta?.total??null}));
-          if(!res.ok||!Array.isArray(data))process.exit(0);
+          console.log('CAMPANHAS_HTTP '+JSON.stringify({brand,http:res.http,array:Array.isArray(data),total:res.d?.meta?.total??null}));
+          if(!res.ok||!Array.isArray(data))continue;
           const now=Date.now(),counts={received:data.length,matched:0,active:0,offer:0,coupon:0,channelLink:0,spreadsheet:0};
           const fields=new Set(),byBrand={};
-          for(const c of data){if(!orgs.has(c.organizationId))continue;counts.matched++;if(c.status!=='onTime'||!Number.isFinite(Date.parse(c.period?.startAt))||!Number.isFinite(Date.parse(c.period?.endAt))||Date.parse(c.period.startAt)>now||Date.parse(c.period.endAt)<=now)continue;
+          for(const c of data){if(c.organizationId!==selected.organization_id)continue;counts.matched++;if(c.status!=='onTime'||!Number.isFinite(Date.parse(c.period?.startAt))||!Number.isFinite(Date.parse(c.period?.endAt))||Date.parse(c.period.startAt)>now||Date.parse(c.period.endAt)<=now)continue;
            counts.active++;for(const k of Object.keys(c))fields.add(k);
            const b=orgs.get(c.organizationId);byBrand[b]=(byBrand[b]||0)+1;
            if(c.type==='Offer')counts.offer++;if(['PersonalCoupon','GenericCoupon'].includes(c.type))counts.coupon++;
            if(c.offerType==='Spreadsheet')counts.spreadsheet++;
            if(c.channels?.some(x=>x.availableChannel?.id===channel&&Array.isArray(x.shortUrls)&&x.shortUrls.length))counts.channelLink++;
           }
-          console.log('CAMPANHAS_RESULTADO '+JSON.stringify({...counts,byBrand,fields:[...fields]}));
+          console.log('CAMPANHAS_RESULTADO '+JSON.stringify({brand,...counts,byBrand,fields:[...fields]}));
+          }
           JS
   magalu:
     runs-on: ubuntu-latest
@@ -56,6 +59,10 @@ jobs:
           const r=await fetch('https://t.me/s/parceiromagaludivulgador',{redirect:'error',signal:AbortSignal.timeout(20000)});
           const html=await r.text();
           const dates=[...html.matchAll(/<time\b[^>]*datetime="([^"]+)"/g)].map(x=>Date.parse(x[1])).filter(Number.isFinite);
+          const plain=html.replace(/<[^>]+>/g,' ').replace(/&nbsp;|&#160;/g,' ').replace(/&#36;/g,'(t=>t<=now&&t>now-12*3600000);
+          console.log('MAGALU_FONTE '+JSON.stringify({http:r.status,official:html.includes('parceiromagaludivulgador'),timestamps:dates.length,freshPosts:fresh.length,hasCodes:/C[oó]digo/i.test(html),hasPrices:/R\s*\$\s*[\d.,]+/.test(plain)}));
+          JS
+).replace(/\s+/g,' ');
           const now=Date.now(),fresh=dates.filter(t=>t<=now&&t>now-12*3600000);
           console.log('MAGALU_FONTE '+JSON.stringify({http:r.status,official:html.includes('parceiromagaludivulgador'),timestamps:dates.length,freshPosts:fresh.length,hasCodes:/C[oó]digo/i.test(html),hasPrices:/R\$\s*[\d.,]+/.test(html)}));
           JS
