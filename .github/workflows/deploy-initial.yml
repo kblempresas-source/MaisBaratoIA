@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Testes essenciais (0.24.0 — categoria religiosa)
+      - name: Testes essenciais (0.25.0 — moeda por organização)
         run: npm run check && npm test
       - name: Conferir configurações e destino
         run: node scripts/deploy-preflight.mjs
@@ -35,10 +35,7 @@ jobs:
         run: npm run config:production
       - name: Aplicar migrações
         run: npm run db:production
-      - name: Validar Lomadee somente leitura
-        env:
-          LOMADEE_API_KEY: ${{ secrets.LOMADEE_API_KEY }}
-        run: node scripts/lomadee-preflight.mjs
+      # Catálogo validado em workflow independente, sem competir pelo limite de consultas da API.
       - name: Atualizar Worker com credencial Lomadee protegida
         env:
           LOMADEE_API_KEY: ${{ secrets.LOMADEE_API_KEY }}
