@@ -1,5 +1,5 @@
 import {providerKeys,textField,integer,inWindow} from './domain.js';
-import {lomadeeOrganizations,requireLomadeeOrganization,directBrand} from './lomadee-scope.js';
+import {lomadeeOrganizations,requireLomadeeOrganization,directBrand,lomadeePriceUnits,lomadeePriceCents} from './lomadee-scope.js';
 import {observationInput} from './intelligence.js';
 import {storeObservation} from './catalog.js';
 import {gtinKey} from './offer-comparison.js';
@@ -46,7 +46,7 @@ async function readJson(response){
  try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>512000){await reader.cancel();throw Error('provider_response_limit');}chunks.push(value);}}finally{reader.releaseLock();}
  const bytes=new Uint8Array(size);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length;}return JSON.parse(new TextDecoder().decode(bytes));
 }
-export function normalizeLomadee(body,now=new Date()){
+export function normalizeLomadee(body,now=new Date(),units=null){
  if(!Array.isArray(body?.data))throw Error('provider_schema');
  const result=[];
  for(const p of body.data.slice(0,20)){
@@ -54,9 +54,9 @@ export function normalizeLomadee(body,now=new Date()){
   for(const o of (Array.isArray(p.options)?p.options:[])){
    if(result.length>=20)return result;
    if(o.available!==true||!o.id||typeof o.seller!=='string'||!o.seller||!Array.isArray(o.pricing)||o.pricing.length!==1)continue;
-   // The official schema defines prices in cents. Multiple pricing options are ambiguous, not collapsed to a minimum.
-   const price=o.pricing[0]?.price;if(!Number.isSafeInteger(price)||price<1||price>100000000)continue;
-   const cats=Array.isArray(o.categories)?o.categories.filter(c=>typeof c==='string'):[];const category=cats.at(-1)||'Não classificado';
+   // Commercial calls supply explicit units; null is only the legacy documented-cent diagnostic mode.
+   const price=lomadeePriceCents(o.pricing[0]?.price,units===null?'cents':units.get(p.organizationId));if(price===null)continue;
+   const cats=Array.isArray(o.categories)?o.categories.filter(c=>typeof c==='string'&&c.trim()).map(c=>c.trim()):[];if(!cats.length)continue;const category=cats.at(-1);
    if(!lomadeePhysical(p.name+' '+(typeof o.name==='string'?o.name:''),cats)||!lomadeePhysical(p.name,category))continue;
    const gtin=gtinKey(o.ean)?String(o.ean).trim():undefined;
    // No inferred free shipping, ratings, seller trust, condition, or promotional discount.
@@ -65,23 +65,23 @@ export function normalizeLomadee(body,now=new Date()){
  }
  return result;
 }
-export async function searchLomadee(apiKey,query,fetcher=fetch,now=new Date(),organizations=null){
+export async function searchLomadee(apiKey,query,fetcher=fetch,now=new Date(),organizations=null,units=null){
  if(typeof apiKey!=='string'||!apiKey||apiKey.length>512)throw Error('provider_credentials_missing');
  query=textField(query,2,100,'Busca');
  const url=new URL('https://api.lomadee.com.br/affiliate/products');url.searchParams.set('search',query);url.searchParams.set('limit','10');url.searchParams.set('isAvailable','true');if(organizations?.size)url.searchParams.set('organizationIds',[...organizations].join(','));
  const res=await fetcher(url.toString(),{headers:{'x-api-key':apiKey,accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(12000)});
- return normalizeLomadee(await readJson(res),now);
+ return normalizeLomadee(await readJson(res),now,units);
 }
 export async function runLomadee(db,env,query,actor,now=new Date(),fetcher=fetch){
  // No real API call without an explicit activation, documented permission and operating window.
  if(env.APP_ENV!=='production'||env.LOMADEE_ENABLED!=='true'||env.LOMADEE_NEW_ONLY!=='true'||!env.LOMADEE_API_KEY)throw Error('Integração desativada');
  await requireHistoryPolicy(db,'lomadee');
- const organizations=lomadeeOrganizations(env);if(!organizations.size)throw Error('Confirme organizações complementares autorizadas');
+ const approved=lomadeeOrganizations(env),units=lomadeePriceUnits(env);const organizations=new Set([...approved].filter(id=>units.has(id)));if(!organizations.size)throw Error('Confirme organizações complementares e unidades monetárias autorizadas');
  if(!inWindow(await first(db,'SELECT * FROM settings WHERE id=1'),now))throw Error('Fora da janela operacional');
  query=textField(query,2,100,'Busca');const id=crypto.randomUUID(),at=now.toISOString();
  const r=await run(db,"INSERT INTO provider_runs(id,provider,query,started_at,status) SELECT ?,'lomadee',?,?,'running' WHERE NOT EXISTS(SELECT 1 FROM provider_runs WHERE provider='lomadee' AND started_at>?)",id,query,at,new Date(now.getTime()-15*60000).toISOString());
  if(r.meta.changes!==1)throw Error('Limite de coleta: aguarde 15 minutos');
- try{const found=await searchLomadee(env.LOMADEE_API_KEY,query,fetcher,now,organizations);const items=found.filter(item=>organizations.has(item.external_id.split(':')[0])&&!directBrand(item.merchant));
+ try{const found=await searchLomadee(env.LOMADEE_API_KEY,query,fetcher,now,organizations,units);const items=found.filter(item=>organizations.has(item.external_id.split(':')[0])&&!directBrand(item.merchant));
   const result=items.length?await importBatch(db,'lomadee',items,{actor,simulation:false,now,env}):{imported:0,duplicates:0};
   await run(db,"UPDATE provider_runs SET finished_at=?,status='done',imported=?,skipped=? WHERE id=?",new Date().toISOString(),result.imported,result.duplicates,id);return result;
  }catch(e){await run(db,"UPDATE provider_runs SET status='failed',finished_at=?,error_code=? WHERE id=?",new Date().toISOString(),/^provider_http_\d{3}$/.test(e.message)?e.message:'provider_failure',id);throw Error('Falha de coleta; consulte o estado da integração');}

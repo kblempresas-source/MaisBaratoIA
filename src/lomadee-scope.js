@@ -18,3 +18,17 @@ export function complementaryBrand(b){
 export function channelMatch(brand,channelId){
  return Array.isArray(brand?.channels)?brand.channels.filter(c=>c?.id===channelId||c?.availableChannel?.id===channelId):[];
 }
+
+// Monetary units must be confirmed explicitly per organization, not inferred from a decimal alone.
+export function lomadeePriceUnits(env){
+ const raw=String(env?.LOMADEE_PRICE_UNITS??'').trim();const units=new Map();if(!raw)return units;
+ let obj;try{obj=JSON.parse(raw);}catch{throw Error('Confirme unidades monetárias Lomadee válidas');}
+ if(!obj||typeof obj!=='object'||Array.isArray(obj)||Object.keys(obj).length>100)throw Error('Confirme unidades monetárias Lomadee válidas');
+ for(const [id,unit] of Object.entries(obj)){if(!idPattern.test(id)||directBrand(id)||!['brl','cents'].includes(unit))throw Error('Confirme unidades monetárias Lomadee válidas');units.set(id,unit);}
+ return units;
+}
+export function lomadeePriceCents(value,unit){
+ if(typeof value!=='number'||!Number.isFinite(value)||value<=0)return null;
+ const scaled=unit==='brl'?value*100:unit==='cents'?value:NaN;
+ const cents=Math.round(scaled);return Number.isSafeInteger(cents)&&cents>=1&&cents<=100000000&&Math.abs(scaled-cents)<(unit==='brl'?0.000001:0.000000001)?cents:null;
+}

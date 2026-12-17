@@ -1,5 +1,9 @@
 # MaisBarato IA — contexto de retomada
 
+## Preço Brinox conferido pelo titular — 17/12/2026
+Amostra API run 50083839725: Brinox jogo de panelas código 4818100, price/listPrice=421.04, página da loja conferida pelo titular: cartão R$421,04, PIX R$399,99. Portanto esta amostra usa reais; normalizar 421.04 para 42104 centavos, sem inferir desconto PIX. Não generalizar a unidade para todos os fornecedores/marcas ou converter por presença de decimal. Novo LOMADEE_PRICE_UNITS (JSON de ID de organização para 'brl' ou 'cents') exige configuração explícita das unidades das marcas autorizadas para coleta real, sem fallback comercial; diagnóstico legado de centavos não é autorização. Produtos sem categoria registrada são descartados (inclusive esta amostra). Retenção definida pelo titular 90 dias, IA e publicação aprovadas pelo titular, respeitando regras por marca/canal. Coleta ainda desativada; falta configurar organização/unidade confirmada, encontrar produtos categorizados e validar ciclo real. Não anunciar preço de pagamento específico sem evidência.
+
+
 ## Decisões do titular — 17/12/2026
 Ignorar produtos sem categoria registrada, sem inferência para suprir categoria ausente. Titular confirma retenção de 3 meses (90 dias), uso de IA e publicação em grupos. Registrar como declaração do titular, não como prova independente de autorização do provedor. Respeitar restrições específicas de marcas, canais e formatos. Solicita amostra real de preço bruto e link público para conferir unidade monetária. Não converter valores antes da conferência. Diagnóstico pontual de um produto sem persistência no D1 nem geração de link comissionado. Versão 0.24.0 publicada, 60/60 testes aprovados, execução 50081171224. Coleta automática ainda desativada.
 
