@@ -1,0 +1,30 @@
+name: Conferir evidência promocional de produtos do catálogo
+on:
+  push:
+    branches: ['feat/bloco-a-fundacao']
+    paths: ['.github/workflows/promo-public-check.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Ler fontes públicas de promoções das marcas sem contornar restrições
+        run: |
+          node --input-type=module <<'JS'
+          const urls=['https://www.candide.com.br/oferta/produtos?map=oferta,category-1&page=12','https://www.candide.com.br/pista-para-miniveiculos-homemaranha-salto-em-chamas-58108/p','https://www.brinox.com.br/panela-de-pressao-inducao-brinox-pressure-antiaderente-ceramic-life-4-2-litros-areia-4952105/p'];
+          for(const path of urls){
+            try{
+              const u=new URL(path),opts={redirect:'error',headers:{'user-agent':'MaisBaratoIA/1.0 (affiliate promotion verification)','accept':'text/html'},signal:AbortSignal.timeout(12000)};
+              const robots=await fetch(u.origin+'/robots.txt',opts);let allowed=robots.status===404;
+              if(robots.ok){const t=await robots.text();const groups=t.split(/User-agent:/i).filter(x=>/^\s*\*\s*(?:\r?\n)/.test(x));allowed=!groups.some(g=>g.split(/\r?\n/).some(l=>{const m=l.match(/^Disallow:\s*(\S+)/i);return m&&u.pathname.startsWith(m[1].split('*')[0]);}));}
+              if(!allowed){console.log('PUBLIC '+JSON.stringify({host:u.hostname,robots:robots.status,allowed:false}));continue;}
+              const r=await fetch(u,opts);if(!r.ok){await r.body?.cancel();console.log('PUBLIC '+JSON.stringify({host:u.hostname,http:r.status}));continue;}
+              const html=await r.text();if(html.length>3000000)throw Error('Limite de tamanho');
+              const hasExplicit=/priceSpecification|listPrice|sellingPrice|priceValidUntil|% OFF|% de desconto|preço de:|preço por:/i.test(html);
+              const links=[...html.matchAll(/href="([^"]*\/p(?:\?[^"]*)?)"/gi)].map(x=>x[1]);
+              console.log('PUBLIC '+JSON.stringify({host:u.hostname,path:u.pathname,http:r.status,length:html.length,links:links.length,hasExplicit,hasJsonLd:/application\/ld\+json/i.test(html),hasPrice:html.includes('49,99'),hasReference:html.includes('59,99'),robots:robots.status,fields:['priceSpecification','listPrice','sellingPrice','priceValidUntil','InStock','% OFF','selling-price','list-price','price-savings'].filter(x=>html.includes(x))}));
+            }catch(e){console.log('PUBLIC '+JSON.stringify({host:new URL(path).hostname,error:e.name}));}
+          }
+          JS
