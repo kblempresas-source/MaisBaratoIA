@@ -33,7 +33,7 @@ export function parseOfferCsv(raw,brand){
  const out=[],seen=new Set(),allow=hosts[brand]||[];
  for(const r of rows.slice(0,30)){
   const name=clean(r[0]),url=publicProduct(r[1],allow),reference=amount(r[2]),price=amount(r[3]);
-  if(!name||!url||!good(price,reference)||seen.has(url))continue;
+  if(!name||!url||!url.endsWith('/p')||seen.has(url)||((price!==null||reference!==null)&&!good(price,reference)))continue;
   seen.add(url);out.push({name,url,reference,price});
  }
  return out;
@@ -46,12 +46,12 @@ export function matchOffer(row,body,brand,org,unit){
   for(const o of p.options||[]){
    if(o.available!==true||!validId(String(o.id||''))||!o.seller||o.pricing?.length!==1)continue;
    if(Array.isArray(o.stocks)&&o.stocks.length&&o.stocks.every(x=>typeof x.value==='number'&&x.value<=0))continue;
-   const price=lomadeePriceCents(o.pricing[0].price,unit);
-   if(price!==row.price)continue;
+   const price=lomadeePriceCents(o.pricing[0].price,unit),reference=row.reference??lomadeePriceCents(o.pricing[0].listPrice,unit);
+   if(!good(price,reference)||(row.price!==null&&price!==row.price))continue;
    const title=clean(o.name)||clean(p.name);if(!title)continue;
    const c=classifyLomadee(title,Array.isArray(o.categories)?o.categories:[]);
    if(!c)continue;
-   matches.push({title,url:row.url,price,reference:row.reference,merchant:brand,variant:String(o.id),category:c.category,category_source:c.category_source,category_segment:c.segment,category_original:c.category_original,org,provider:'lomadee'});
+   matches.push({title,url:row.url,price,reference,merchant:brand,variant:String(o.id),category:c.category,category_source:c.category_source,category_segment:c.segment,category_original:c.category_original,org,provider:'lomadee'});
   }
  }
  // Duplicate catalog records can be ignored only when variant and commercial identity coincide.
@@ -67,7 +67,7 @@ export function ownLomadeeLink(body,channel){
 async function limited(res,max){
  if(!res.ok){await res.body?.cancel();throw Error('HTTP '+res.status);}
  const reader=res.body?.getReader();if(!reader)throw Error('Resposta vazia');const pieces=[];let n=0;try{while(true){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>max){await reader.cancel();throw Error('Resposta acima do limite');}pieces.push(value);}}finally{reader.releaseLock();}
- const bytes=new Uint8Array(n);let offset=0;for(const p of pieces){bytes.set(p,offset);offset+=p.length;}return new TextDecoder().decode(bytes);
+ const bytes=new Uint8Array(n);let offset=0;for(const p of pieces){bytes.set(p,offset);offset+=p.length;}const decoded=new TextDecoder().decode(bytes);return decoded.includes('\uFFFD')?new TextDecoder('windows-1252').decode(bytes):decoded;
 }
 async function json(fetcher,url,key,body){
  const r=await fetcher(url,{method:body?'POST':'GET',headers:{accept:'application/json',...(key?{'x-api-key':key}:{}),...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:'error',signal:AbortSignal.timeout(15000)});
@@ -111,11 +111,11 @@ export async function huntLomadee({key,brands,groups,limit=6,fetcher=fetch,pause
     for(const row of rows){
      if(ads.length>=limit||requests>=8)break;
      if(requests)await pause(6500);requests++;
-     const found=await json(fetcher,url('/affiliate/products',{organizationIds:org,search:row.name.slice(0,100),isAvailable:'true',limit:50}),key);
+     const found=await json(fetcher,url('/affiliate/products',{organizationIds:org,search:row.name.replace(/^Brinox\s*-\s*/i,'').slice(0,95),isAvailable:'true',limit:50}),key);
      const p=matchOffer(row,found,b.name,org,b.sample_unit);
      if(!p)continue;stats.matched++;
      const expiry=iso(Math.min(Date.parse(detail.period.endAt),Date.parse(c.period.endAt),now.getTime()+2*3600000));
-     const candidate={...p,expiry,terms:'Preço promocional da campanha '+b.name+'; disponibilidade informada pelo catálogo oficial.',link:'https://lmdee.link/preview'};
+     const candidate={...p,expiry,terms:'Produto selecionado na campanha '+b.name+'; preço e referência informados pelo catálogo oficial. Disponibilidade conforme catálogo, sujeita a alteração.',link:'https://lmdee.link/preview'};
      if(!makeAd(candidate,groups,now))continue;
      // Reservation before POST. A failed/ambiguous generation is not retried.
      if(!await reserve('lomadee',p.url,p.price,expiry))continue;
