@@ -46,9 +46,10 @@ export function matchCommunities(o,analysis,groups,global,now=new Date()){
   if(g.requires_history&&!analysis.history?.positive||g.requires_coupon&&!o.coupon||g.requires_expiry&&!o.expires_at)return false;
   const cost=total(o);if(g.min_price_cents!=null&&cost<g.min_price_cents||g.max_price_cents!=null&&cost>g.max_price_cents)return false;
   const cat=o.category.toLocaleLowerCase('pt-BR'),include=list(g.category_include),exclude=list(g.category_exclude),providers=list(g.provider_filter);
-  if(include.length&&!include.includes(cat)||exclude.includes(cat)||providers.length&&!providers.includes(o.provider))return false;
-  // Segment presets without a configured taxonomy must not receive unrelated offers.
-  if(g.kind==='segment'&&!include.length)return false;
+  const original=list(String(o.category_original||'').replaceAll(' > ',','));const cats=[cat,...original];
+  if(include.length&&!cats.some(c=>include.includes(c))||cats.some(c=>exclude.includes(c))||providers.length&&!providers.includes(o.provider))return false;
+  // Only an internally classified, matching segment can use the default when no custom taxonomy exists.
+  if(g.kind==='segment'&&!include.length&&!(o.category_source==='title_rule'&&o.category_segment===g.slug))return false;
   const rule={enabled:1,days_mask:g.days_mask??global.days_mask,start_minute:g.start_minute??global.start_minute,end_minute:g.end_minute??global.end_minute};
   return inWindow(rule,now);
  }).map(g=>g.slug);

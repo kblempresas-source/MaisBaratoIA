@@ -6,3 +6,32 @@ export function lomadeePhysical(title,categories){
  const name=normalize(title),cats=(Array.isArray(categories)?categories:[categories]).map(normalize);
  return Boolean(name.trim())&&!blocked.test(name)&&!cats.some(x=>blocked.test(x))&&cats.some(x=>physical.test(x));
 }
+
+// Internal taxonomy, separate from the original feed. Strong product nouns only;
+// merchant name alone cannot turn a generic benefit into a physical item.
+const taxonomy=[
+ ['religioso','Artigos religiosos',/\b(?:biblias?|tercos?|rosarios?|crucifixos?|devocionais?|escapularios?|mis(s|ç)ais|imagem (?:sacra|de santo))\b/],
+ ['mundo-pet','Pet',/\b(?:racao|arranhador|comedouro|bebedouro pet|coleira|areia sanitaria|tapete higienico|cama pet|brinquedo para (?:cao|cachorro|gato))\b/],
+ ['mundo-infantil','Infantil',/\b(?:brinquedos?|bonecas?|bonecos?|pelucias?|carrinhos de bebe|bercos?|fraldas?|mamadeiras?|chupetas?|lego|quebra-cabecas?|massinha|chocalhos?|miniaturas?|roupa infantil|vestido infantil|tenis infantil|sandalia infantil|body bebe|macacao bebe|infantil|bebe)\b/],
+ ['automotivo','Automotivo',/\b(?:pneus?|calotas?|palhetas?|oleo motor|bateria automotiva|tapete automotivo|pastilha de freio|capacete motocicl|amortecedor)\b/],
+ ['esporte-fitness','Esporte e Fitness',/\b(?:halteres?|anilhas?|esteiras? ergometricas?|bicicletas? ergometricas?|kettlebell|chuteiras?|raquetes?|bola de (?:futebol|volei|basquete)|tenis de corrida|luvas? de boxe|colchonete|elastico de treino|equipamento fitness|whey)\b/],
+ ['gamer','Gamer',/\b(?:gamer|gamepad|console|joystick|placa de video)\b/],
+ ['tecnologia','Eletrônicos',/\b(?:smartphones?|notebooks?|tablets?|fones? bluetooth|headphones?|monitores?|roteadores?|carregadores?|ssd|pendrive|smartwatch|teclados?|mouse|celulares?)\b/],
+ ['ferramentas','Ferramentas',/\b(?:furadeiras?|parafusadeiras?|alicates?|serras? eletricas?|chaves? de fenda|martelos?|esmerilhadeiras?|trenas?)\b/],
+ ['beleza-cuidados','Beleza',/\b(?:shampoos?|condicionadores?|perfumes?|batons?|cremes? faciais?|hidratantes?|sabonetes?|protetor solar|maquiagem|mascara capilar|secador de cabelo)\b/],
+ ['casa-utilidades','Casa',/\b(?:panelas?|frigideiras?|cac(a|ar)olas?|assadeiras?|talheres?|faqueiros?|pratos?|copos?|tacas?|canecas?|chaleiras?|bules?|garrafas? termicas?|potes?|travessas?|formas? de bolo|escorredores?|lixeiras?|organizadores?|jarras?|baldes?|sof(a|as)|poltronas?|mesas?|cadeiras?|estantes?|armarios?|camas?|colchoes?|cortinas?|tapetes?|toalhas?|roupa de cama|air fryer|liquidificadores?|cafeteiras?|utensilios?|tampas?|conchas?|esp(a|at)ulas?|tigelas?|facas?|tabuas?|raladores?|pegadores?|coadores?|filtros? de cafe|fruteiras?|saleiros?|açucareiros?|acucareiros?|cestos?|bandejas?|porta talheres)\b/],
+ ['moda-estilo','Moda',/\b(?:camisetas?|camisas?|calcas?|jeans|vestidos?|saias?|blusas?|shorts?|bermudas?|tenis|sapatos?|sandalias?|chinelos?|bolsas?|mochilas?|jaquetas?|meias?|pijamas?|conjunto de roupa)\b/]
+];
+export function classifyLomadee(title,categories=[],variant=''){
+ const name=normalize(title+' '+variant),cats=Array.isArray(categories)?categories.filter(c=>typeof c==='string'&&c.trim()).map(c=>c.trim()):[];
+ if(!name.trim()||blocked.test(name)||cats.some(c=>blocked.test(normalize(c))))return null;
+ const original=cats.join(' > ').slice(0,400);
+ // Prefer a specific product phrase, never infer missing facts from category or brand.
+ const matches=taxonomy.filter(([, ,re])=>re.test(name));
+ // Specific audience/product intent beats broad nouns (e.g. infant shoes, pet bed).
+ const explicit=matches.find(([slug])=>['religioso','mundo-pet','mundo-infantil','automotivo','esporte-fitness','gamer'].includes(slug));
+ const hit=explicit|| (matches.length===1?matches[0]:null);
+ if(hit){const [segment,category,re]=hit;return {category,segment,category_original:original,category_source:'title_rule',classification_evidence:'Termo do título/variante: '+name.match(re)[0]};}
+ if(cats.length&&lomadeePhysical(title,cats)&&lomadeePhysical(title,cats.at(-1)))return {category:cats.at(-1),segment:'',category_original:original,category_source:'provider',classification_evidence:'Categoria registrada pelo fornecedor'};
+ return null;
+}
