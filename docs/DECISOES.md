@@ -1,5 +1,12 @@
 # Registro de decisões vigentes
 
+## D21 — Integração híbrida aprovada pelo titular (17/12/2026)
+- API é preferencial, não obrigatória. A mesma normalização, curadoria, revisão, controle de links e finanças atende captura assistida de portal, importação autorizada e API oficial. Feed, extensão ou automação de navegador somente quando permitidos; não presumir autorização, não exportar cookies, não usar endpoints privados nem contornar bloqueios.
+- Cadastrar em lote as 12 marcas complementares Lomadee já selecionadas, inclusive as sem catálogo atual. Cadastro e correspondência de canal são distintos da permissão de coleta persistida, unidade monetária e aprovação comercial. Isolar produtos inconsistentes, não descartar fornecedor por campo opcional. D20 permanece: quatro programas principais por integração direta.
+- Campos opcionais não geram alegações públicas nem devem bloquear isoladamente uma oportunidade comprovada; preservar requisitos de preço, estoque, origem, link comissionado, qualidade editorial e regras dos grupos. Revisar score/eligibilidade em entrega subsequente, não inventar nota/benefício.
+- WhatsApp próprio opt-in, agente Windows existente, mesmo Worker/D1, sem contratação. Implementar primeiro um ciclo comercial real assistido, sem marcar simulação como entrega, antes de ampliar automação. 
+
+
 ## Regra vigente — frete e identificação publicitária (17/12/2026)
 Titular determinou que frete depende do endereço/CEP do cliente. Comparação, histórico, pontuação, orçamento por grupo e seleção utilizam preço do produto sem frete; frete desconhecido não desqualifica por si só. Não prometer menor custo total entregue. Frete interno de referência não é valor público. Mensagens geradas usam 'Frete calculado pela loja conforme seu CEP.' e 'Publicidade · Link de afiliado.' no lugar da frase 'Podemos receber comissão pela compra.'. Revisão editorial exige avisos atuais; não remover ressalvas materiais. Comparação continua por equivalência verificada, condição, atualidade e estoque. Esta regra prevalece sobre menções anteriores a total com frete conhecido. Código aa9aa0f66f4abf322c0525e5e2140664e7847f3a, CI 50078431341; deploy comercial não realizado.
 
