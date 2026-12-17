@@ -1,5 +1,9 @@
 # Estado atual
 
+## Checkpoint vigente — transferência para outra IA, 17/12/2026 15h54 MS
+[Transferência integral e próximo passo](TRANSFERENCIA-IA.md). Deploy 50143431550, job 154621581635, commit 8d8d4d667c664bb317ce1aeff3656eba943d0121, Worker 19f96744-48de-4eae-a361-56b8db1f8c24, 96/96 testes, runtime, migrações e smoke aprovados. Último teste real 50142294785/job 154620546249 às 15h52: zero anúncios vigentes, zero reservas Magalu e painel vazio, anterior ao último deploy. Hotfix final expõe x-mb-auto-summary e vincula fetch; não houve validação real posterior. Causa raiz não comprovada. Nenhum envio ativado. Titular decidiu transferir desenvolvimento; não declarar fornecedores concluídos. Histórico abaixo preservado.
+
+
 ## Retomada auditada — 17/12/2026 15h44 MS
 - Branch operacional `feat/bloco-a-fundacao`, `package.json` 0.43.1; `main` ainda contém documentação inicial. Conferidos código, deploy 50140564737/job 154611593133 e smoke remoto de 0.43.1 às 15h40. Não reiniciar pela main, não abrir novos fornecedores e não ativar WhatsApp.
 - Reexecução somente leitura 50140611050/job 154615007307, às 15h44: CICLOS=[], ANUNCIOS_VIGENTES=[], ANUNCIOS_DIA=[], PEDIDOS_MAGALU=[]. Consulta anterior ao primeiro cron após publicação; não é falha comprovada nem prova de operação. Conferir após o cron Magalu de 15h45 e o ciclo conjunto de 16h (MS). Candidato inicial continua em data/magalu-research.json; não renovar artificialmente sua validade nem gerar links duplicados.
