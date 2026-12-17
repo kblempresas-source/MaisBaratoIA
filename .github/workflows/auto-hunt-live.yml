@@ -20,10 +20,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Garimpar anúncios individuais e campanhas oficiais
+      - name: Gerar até seis anúncios de catálogo com links próprios
         run: |
           node --input-type=module <<'JS'
-          import {huntLomadee} from './src/auto-hunt.js';
+          import {huntCatalog} from './src/auto-hunt.js';
           const e=process.env,root='https://api.cloudflare.com/client/v4/accounts/'+e.CLOUDFLARE_ACCOUNT_ID+'/d1/database/'+e.MB_D1_ID;
           const headers={authorization:'Bearer '+e.CLOUDFLARE_API_TOKEN,'content-type':'application/json'};
           async function q(sql){const r=await fetch(root+'/query',{method:'POST',headers,body:JSON.stringify({sql}),redirect:'error',signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('D1 HTTP '+r.status);const b=await r.json();if(!b.success)throw Error('D1 query failed');return b.result[0].results;}
@@ -32,9 +32,9 @@ jobs:
           const brands=await q("SELECT name,organization_id,channel_id,sample_unit FROM lomadee_brands WHERE channel_matched=1 AND sample_unit IS NOT NULL ORDER BY name");
           const groups=await q("SELECT * FROM communities WHERE status='active' AND invite_verified=1 AND admins_confirmed=1");
           const reserved=new Set();
-          const result=await huntLomadee({key:e.LOMADEE_API_KEY,brands,groups,limit:6,reserve:async(provider,url,price)=>{const k=provider+url+price;if(reserved.has(k))return false;reserved.add(k);return true;}});
+          const result=await huntCatalog({key:e.LOMADEE_API_KEY,brands,groups,limit:6,reserve:async(provider,url,price)=>{const k=provider+url+price;if(reserved.has(k))return false;reserved.add(k);return true;}});
           console.log('GARIMPO '+JSON.stringify(result.stats));
           for(const x of result.ads)console.log('ANUNCIO_PRONTO '+JSON.stringify({title:x.title,price:x.price,reference:x.reference,merchant:x.merchant,link:x.link,groups:x.groups,draft:x.draft,expiry:x.expiry,source:x.url}));
-          for(const x of result.campaignAds)console.log('CAMPANHA_PRONTA '+JSON.stringify({title:x.title,merchant:x.merchant,link:x.link,groups:x.groups,draft:x.draft,expiry:x.expiry,source:x.url}));
+          for(const x of (result.campaignAds||[]))console.log('CAMPANHA_PRONTA '+JSON.stringify({title:x.title,merchant:x.merchant,link:x.link,groups:x.groups,draft:x.draft,expiry:x.expiry,source:x.url}));
           if(!result.ads.length)throw Error('Nenhum anúncio individual válido; campanhas gerais são contabilizadas separadamente');
           JS
