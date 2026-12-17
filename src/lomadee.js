@@ -1,5 +1,6 @@
 import {inWindow,integer,textField} from './domain.js';
 import {verifiedHostUrl} from './providers.js';
+import {requireLomadeeOrganization} from './lomadee-scope.js';
 import {reconcileLomadee,statusRules} from './reconcile.js';
 const first=(db,s,...p)=>db.prepare(s).bind(...p).first();
 const all=async(db,s,...p)=>(await db.prepare(s).bind(...p).all()).results;
@@ -43,8 +44,9 @@ export async function generateLomadeeLink(env,f,actor,now=new Date(),fetcher=fet
  if(f.get('attested')!=='on')throw Error('Confirme produto, marca, campanha e canal');
  const dest=verifiedHostUrl(f.get('destination'),env.LOMADEE_DESTINATION_HOSTS||'');
  if(!dest)throw Error('Destino inválido');
- const row=await first(db,"SELECT o.*,l.provider,l.external_id FROM price_observations o JOIN listings l ON l.id=o.listing_id WHERE o.id=?",oid);
+ const row=await first(db,"SELECT o.*,l.provider,l.external_id,l.merchant FROM price_observations o JOIN listings l ON l.id=o.listing_id WHERE o.id=?",oid);
  if(!row||row.provider!=='lomadee'||row.evidence_kind!=='manual_authorized'||row.available!==1||!row.external_id.startsWith(org+':')||Date.parse(row.observed_at)>now.getTime()||Date.parse(row.observed_at)<now.getTime()-Math.min(6*3600000,p.retention_days*86400000)||(row.expires_at&&Date.parse(row.expires_at)<=now.getTime()))throw Error('Observação inválida ou expirada');
+ requireLomadeeOrganization(env,row.external_id,row.merchant);
  const existing=await first(db,'SELECT state,short_url FROM lomadee_link_requests WHERE observation_id=?',oid);
  if(existing)return {state:existing.state,href:existing.short_url};
  const id=await begin(db,'links',now),at=now.toISOString(),tracking=crypto.randomUUID().replaceAll('-','');

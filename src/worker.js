@@ -9,6 +9,7 @@ import {commercialPage} from './commercial-view.js';
 import {deviceAPI,createPairing,listDevices,deviceState} from './devices.js';
 import {devicePage} from './device-view.js';
 import {providerCapabilities,requireHistoryPolicy,importBatch,runLomadee,saveAffiliateLink,verifyEquivalence,compareEquivalent} from './providers.js';
+import {requireLomadeeOrganization} from './lomadee-scope.js';
 import {generateDraft} from './ai.js';
 import {providerPage} from './provider-view.js';
 import {changeHunt,listHunts,scheduledCycle} from './scheduler.js';
@@ -110,9 +111,9 @@ async function admin(req,env,ctx,url){
  if(p.startsWith('/admin/lomadee/')){try{if(p==='/admin/lomadee/rule')return await saveStatusRule(db,f,actor)?redirect('/admin/lomadee'):error('Regra duplicada ou alterada.',409);if(p==='/admin/lomadee/reconcile'){const r=await reconcileLomadee(env,[f.get('order_key')],actor);return html(page('Conciliação Lomadee','<h1>Resultado</h1><p>Novos eventos: '+r.imported+' · Duplicados: '+r.duplicates+' · Ignorados: '+r.skipped+' · Conflitos: '+r.conflicts+'</p><a href="/admin/lomadee">Voltar</a>',{admin:true}));}if(p==='/admin/lomadee/link'){await generateLomadeeLink(env,f,actor);return redirect('/admin/lomadee');}if(p==='/admin/lomadee/orders'){const r=await syncLomadeeOrders(env,f,actor);return html(page('Pedidos Lomadee','<h1>Consulta concluída</h1><p>Registros: '+r.count+' · Página '+r.page+' de '+r.totalPages+'</p>'+(r.reconciliation?'<p>Conciliação: '+e(JSON.stringify(r.reconciliation))+'</p>':'')+'<a href="/admin/lomadee">Voltar</a>',{admin:true}));}return error('Página não encontrada.',404);}catch(e){return error(/inválid|Confirme|desativada|janela|Falha|Limite/.test(e.message)?e.message:'Não foi possível consultar.',400);}}
  if(p.startsWith('/admin/integrations/')){try{
   const action=p.slice('/admin/integrations/'.length);let message='Registro salvo.';
-  if(action==='import'){if(f.get('attested')!=='on')throw Error('Confirme a origem autorizada');const result=await importBatch(db,f.get('provider'),JSON.parse(f.get('items')||'[]'),{actor,simulation:env.APP_ENV!=='production'});message='Importados: '+result.imported+' · Duplicados: '+result.duplicates;}
+  if(action==='import'){if(f.get('attested')!=='on')throw Error('Confirme a origem autorizada');const result=await importBatch(db,f.get('provider'),JSON.parse(f.get('items')||'[]'),{actor,simulation:env.APP_ENV!=='production',env});message='Importados: '+result.imported+' · Duplicados: '+result.duplicates;}
   else if(action==='lomadee'){const result=await runLomadee(db,env,f.get('query'),actor);message='Importados: '+result.imported+' · Duplicados: '+result.duplicates;}
-  else if(action==='link'){if(f.get('attested')!=='on')throw Error('Confirme o link autorizado');await saveAffiliateLink(db,f.get('observation'),f.get('url'),f.get('source_ref'),actor);}
+  else if(action==='link'){if(f.get('attested')!=='on')throw Error('Confirme o link autorizado');await saveAffiliateLink(db,f.get('observation'),f.get('url'),f.get('source_ref'),actor,new Date(),env);}
   else if(action==='equivalence'){if(f.get('attested')!=='on')throw Error('Confirme a equivalência exata');await verifyEquivalence(db,f.get('listing'),f.get('key'),f.get('evidence'),actor);}
   else if(action==='draft'){const result=await generateDraft(db,env,f.get('observation'));return html(page('Rascunho — MaisBarato IA','<p><a href="/admin/radar">← Radar</a></p><h1>Rascunho '+(result.simulation?'simulado':'para revisão')+'</h1><textarea readonly rows="12">'+String(result.draft).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))+'</textarea><p>Nenhuma mensagem publicada.</p>',{admin:true}));}
   else return error('Página não encontrada.',404);
@@ -141,7 +142,7 @@ async function admin(req,env,ctx,url){
    return redirect('/admin/queue?saved=1');
   }else if(p==='/admin/radar/import'){
    if(f.get('attested')!=='on')return error('Confirme a origem autorizada.');
-   try{if(env.APP_ENV==='production')await requireHistoryPolicy(db,f.get('provider'));await storeObservation(db,f,{actor,simulation:env.APP_ENV!=='production'});}catch(e){if(/UNIQUE constraint failed/i.test(String(e)))return error('Observação já registrada.',409);if(e instanceof Error&&/inválid|limite/.test(e.message))return error(e.message);return error('Não foi possível registrar observação.',503);}
+   try{if(env.APP_ENV==='production'){await requireHistoryPolicy(db,f.get('provider'));if(f.get('provider')==='lomadee')requireLomadeeOrganization(env,f.get('external_id'),f.get('merchant'));}await storeObservation(db,f,{actor,simulation:env.APP_ENV!=='production'});}catch(e){if(/UNIQUE constraint failed/i.test(String(e)))return error('Observação já registrada.',409);if(e instanceof Error&&/inválid|limite/.test(e.message))return error(e.message);return error('Não foi possível registrar observação.',503);}
    return redirect('/admin/radar');
   }else if(p==='/admin/settings'){
    const v=settingsInput(f);if(!await mutate(db,'settings','id',1,version,v,actor,'settings.update'))return error('Configuração mudou. Reabra o painel.',409);

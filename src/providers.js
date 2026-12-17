@@ -1,4 +1,5 @@
 import {providerKeys,textField,integer,inWindow} from './domain.js';
+import {lomadeeOrganizations,requireLomadeeOrganization,directBrand} from './lomadee-scope.js';
 import {observationInput} from './intelligence.js';
 import {storeObservation} from './catalog.js';
 const first=(db,s,...p)=>db.prepare(s).bind(...p).first();
@@ -28,9 +29,9 @@ function normalizedForm(item,provider,simulation,now){
  form.set('provider',provider);form.set('evidence_kind',simulation?'simulation':'manual_authorized');if(item.available===true||item.available===1)form.set('available','on');if(![true,false,1,0].includes(item.available))throw Error('Estoque inválido');
  observationInput(form,{simulation,now});return form;
 }
-export async function importBatch(db,provider,items,{actor,simulation,now=new Date()}){
+export async function importBatch(db,provider,items,{actor,simulation,now=new Date(),env={}}){
  if(!providerKeys.includes(provider)||!Array.isArray(items)||items.length<1||items.length>20)throw Error('Lote inválido (1 a 20 registros)');
- if(!simulation)await requireHistoryPolicy(db,provider);
+ if(!simulation){await requireHistoryPolicy(db,provider);if(provider==='lomadee')for(const item of items)requireLomadeeOrganization(env,item?.external_id,item?.merchant);}
  // Validate every item before the first write. Individual observations remain immutable; duplicates are counted.
  const forms=items.map(item=>normalizedForm(item,provider,simulation,now));
  let imported=0,duplicates=0;
@@ -71,12 +72,13 @@ export async function runLomadee(db,env,query,actor,now=new Date(),fetcher=fetch
  // No real API call without an explicit activation, documented permission and operating window.
  if(env.APP_ENV!=='production'||env.LOMADEE_ENABLED!=='true'||env.LOMADEE_NEW_ONLY!=='true'||!env.LOMADEE_API_KEY)throw Error('Integração desativada');
  await requireHistoryPolicy(db,'lomadee');
+ const organizations=lomadeeOrganizations(env);if(!organizations.size)throw Error('Confirme organizações complementares autorizadas');
  if(!inWindow(await first(db,'SELECT * FROM settings WHERE id=1'),now))throw Error('Fora da janela operacional');
  query=textField(query,2,100,'Busca');const id=crypto.randomUUID(),at=now.toISOString();
  const r=await run(db,"INSERT INTO provider_runs(id,provider,query,started_at,status) SELECT ?,'lomadee',?,?,'running' WHERE NOT EXISTS(SELECT 1 FROM provider_runs WHERE provider='lomadee' AND started_at>?)",id,query,at,new Date(now.getTime()-15*60000).toISOString());
  if(r.meta.changes!==1)throw Error('Limite de coleta: aguarde 15 minutos');
- try{const items=await searchLomadee(env.LOMADEE_API_KEY,query,fetcher,now);
-  const result=items.length?await importBatch(db,'lomadee',items,{actor,simulation:false,now}):{imported:0,duplicates:0};
+ try{const found=await searchLomadee(env.LOMADEE_API_KEY,query,fetcher,now);const items=found.filter(item=>organizations.has(item.external_id.split(':')[0])&&!directBrand(item.merchant));
+  const result=items.length?await importBatch(db,'lomadee',items,{actor,simulation:false,now,env}):{imported:0,duplicates:0};
   await run(db,"UPDATE provider_runs SET finished_at=?,status='done',imported=?,skipped=? WHERE id=?",new Date().toISOString(),result.imported,result.duplicates,id);return result;
  }catch(e){await run(db,"UPDATE provider_runs SET status='failed',finished_at=?,error_code=? WHERE id=?",new Date().toISOString(),/^provider_http_\d{3}$/.test(e.message)?e.message:'provider_failure',id);throw Error('Falha de coleta; consulte o estado da integração');}
 }
@@ -84,9 +86,10 @@ export function verifiedHostUrl(raw,hosts){
  if(typeof raw!=='string'||raw.length>1200)return null;
  try{const u=new URL(raw);const allowed=hosts.split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);if(u.protocol!=='https:'||u.username||u.password||u.port||!allowed.includes(u.hostname.toLowerCase()))return null;return u.href;}catch{return null;}
 }
-export async function saveAffiliateLink(db,oid,url,source,actor,now=new Date()){
- const o=await first(db,"SELECT l.provider,o.evidence_kind FROM price_observations o JOIN listings l ON l.id=o.listing_id WHERE o.id=?",oid);
+export async function saveAffiliateLink(db,oid,url,source,actor,now=new Date(),env={}){
+ const o=await first(db,"SELECT l.provider,l.external_id,l.merchant,o.evidence_kind FROM price_observations o JOIN listings l ON l.id=o.listing_id WHERE o.id=?",oid);
  if(!o||o.evidence_kind!=='manual_authorized')throw Error('Observação inválida');
+ if(o.provider==='lomadee')requireLomadeeOrganization(env,o.external_id,o.merchant);
  const p=await first(db,'SELECT * FROM provider_policies WHERE provider=?',o.provider);
  const href=verifiedHostUrl(url,p?.affiliate_hosts??'');
  if(!p?.links||!p?.channel_allowed||!p?.verified_at||!href)throw Error('Confirme permissões e domínio do link');
