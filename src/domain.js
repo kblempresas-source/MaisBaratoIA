@@ -19,7 +19,7 @@ export function inWindow(s,date=new Date()) {
  return (minute>=s.start_minute&&bit(day))||(minute<s.end_minute&&bit((day+6)%7));
 }
 export function publicEligible(c){return c.status==='active'&&c.invite_verified===1&&c.admins_confirmed===1&&Boolean(inviteUrl(c.invite_url));}
-export const providerKeys=['shopee','mercado-livre','amazon','magalu','lomadee'];
+export const providerKeys=['shopee','mercado-livre','amazon','magalu','lomadee','hotmart'];
 export function optionalText(value,max,label){return textField(value??'',0,max,label);}
 export function listField(value,max,label){
  const raw=optionalText(value,max,label);
