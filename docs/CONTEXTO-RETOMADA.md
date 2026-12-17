@@ -1,0 +1,33 @@
+# MaisBarato IA — contexto de retomada
+Revisão 1.2.5 · 17/12/2026 · TOORU
+Leia este arquivo primeiro em novo chat ou outra IA. Verifique HEAD, CI e produção ao vivo. Este resumo, DECISOES.md e ESTADO-ATUAL.md prevalecem sobre especificações históricas.
+
+## Estado atual
+- Repositório https://github.com/kblempresas-source/MaisBaratoIA ; branch feat/bloco-a-fundacao ; PR #1. Main não representa produção. Repo público por decisão do titular; nunca versionar dados privados, convites ou secrets.
+- Site https://maisbarato-ia.kbl-empresas.workers.dev ; painel /admin, configuração /admin/setup, health /health. Worker maisbarato-ia e D1 maisbarato-ia-db únicos, 15 migrations aplicadas. Sem homologação remota.
+- Produção 0.21.0 confirmada: SHA 320235b75cc82d8cb58d9abafbd623a0e76aa766, deploy 50056561969, 53/53 Node e smoke remoto aprovados. CI 50056562022: foundation/Windows aprovados; runtime falhou na medição de posição mobile durante animação. Código 0.22.0 SHA ca4d5239f89cf402dbb81852bbbb7bd99e908f9a remove quatro textos do hero e mede layout com reduced-motion antes da asserção; CI/deploy a confirmar.
+- Login admin/senha definida pelo titular; sessão 7 dias, sem Access/MFA obrigatório. Secrets GitHub CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, MB_D1_ID, ADMIN_PASSWORD já configurados. Não pedir valores novamente.
+- Domínio pretendido maisbaratoia.com.br; vínculo e DNS não confirmados. Configuração pública editável no painel.
+- Landing dark/verde, texto centralizado, radar esquerdo, oferta 3D fictícia à direita, faixa integrada, fotos Pexels para 18 temas. 0.22.0 remove do hero “Inteligência para suas compras”, “Acesso gratuito”, “Sem cadastro”, “Você escolhe o tema”. Preservar CTA, título, faixa e oferta. Fontes em IMAGENS-LANDING.md; carregamento individual real ainda não comprovado.
+- Titular informou nove grupos criados e convites cadastrados, temporárias 24h em todos: Premium, Achadinhos até R$ 50, Ofertas Imperdíveis, Esporte & Fitness, Mundo Pet, Mundo Infantil, Moda & Estilo, Automotivo, Casa & Utilidades. Não pedir links novamente. Publicação, status ativo e segundo admin ainda não verificados.
+
+## Modelo de negócio e decisões
+A IA pesquisa. Você economiza. Curadoria gratuita, monetização por comissões, sem checkout próprio. Agentes selecionam ofertas prontas, não ferramenta de busca para visitante. WhatsApp único canal, grupos próprios opt-in, dois admins por grupo, divulgação institucional manual em grupos de terceiros. Não enviar ofertas a grupos alheios. Temporárias não substituem validade/histórico/cooldown internos. Não inventar preços, histórico, descontos ou comissões. Cinco provedores: Shopee, Mercado Livre, Amazon, Magalu, Lomadee se gratuita/viável. Titular possui contas Shopee/ML segundo relato anterior. Outros status a confirmar. API, canal, retenção, IA e relatórios exigem autorização. Sem contratação sem aprovação; referência inicial R$100/mês, não compromisso. Janela editável 07–22 America/Campo_Grande; propostas 3 ofertas/dia/grupo, 60min intervalo, 72h cooldown; regras reais do painel prevalecem. Piloto 30 dias desde primeiro envio real.
+
+## Código entregue versus operação
+JS ESM/SSR Worker, D1, Node 22.13+, Wrangler 4.173.1, Python 3.11+ Windows DPAPI/Tkinter. Landing, campanhas, analytics agregados, catálogo/histórico/score, confiança e comissão separadas, comparação, revisão editorial, fila simulada, prioridades, desejos/calendário/financeiro, importação de relatórios, IA opcional baseada em evidências, Lomadee catálogo/links candidatos/pedidos/conciliação por regras e agente simulado. Painéis /admin/radar, /admin/editorial, /admin/pipeline, /admin/queue, /admin/priority, /admin/integrations, /admin/lomadee, /admin/commercial, /admin/hunt, /admin/devices, /admin/setup.
+Shopee/ML/Amazon/Magalu: importação padronizada, API real não entregue. Lomadee: cliente implementado, conta/escopos/custos/respostas/unidade/estados reais a validar. Não infere recebimentos. Agente só simula em janela própria/CLI, não controla WhatsApp. Transporte real não implementado; não é mera flag. Nenhuma venda, consulta de afiliados ou envio real comprovados. Não contornar restrições.
+
+## Próximo passo
+1. Conferir CI e deploy 0.22.0, não repetir implantação inicial.
+2. Confirmar visibilidade dos nove grupos e publicação em /admin/setup, sem expor convites; domínio próprio no mesmo Worker quando solicitado.
+3. Iniciar Shopee/ML por via oficial com contas existentes; verificar contratos atuais, não inventar endpoints. Se API indisponível, importação/link oficial permitido; Lomadee alternativa condicionada.
+4. Completar ciclo real e transporte permitido, instalação do agente quando aplicável, primeiro envio real verificado sem duplicidade. Piloto só após isso.
+5. Medir aquisição, adesões verificáveis, comissões e custos. Melhorias não bloqueadoras: relatórios periódicos, conflitos, desempenho e recuperação.
+
+## Continuidade
+Titular prefere ChatGPT, sem Claude/agendamento de desenvolvimento; outra IA somente por decisão dele. Respostas objetivas: entrega, testes, pendência, intervenção. “Prossiga” = executar passo viável, não repetir plano. Não pedir informação fornecida. Priorizar operação rápida, login básico, testes essenciais automáticos, não auditorias repetitivas. Não prometer trabalho assíncrono. GitHub fonte de verdade; preservar D1, variáveis, secrets, bindings, dados, branch; não force-push, merge main ou mudar visibilidade sem decisão.
+Testes npm run check, npm test, python -m unittest discover -s agent, npm run test:runtime. Workflow .github/workflows/deploy-initial.yml (Publicação MaisBarato IA) atualiza mesmo Worker com --keep-vars, preflight, migrations e smoke; dispara ao alterar o próprio workflow na branch ou dispatch quando disponível. Não publicar só documentação. Alinhar package.json, /health e scripts/deploy-smoke.mjs em nova versão. Atualizar contexto e estado após entregas.
+
+## Referências
+[Estado](ESTADO-ATUAL.md) · [Decisões](DECISOES.md) · [Pendências](PENDENCIAS-FINAIS.md) · [Operação](OPERACAO.md) · [Implantação](IMPLANTACAO.md) · [Provedores](PROVEDORES.md) · [Imagens](IMAGENS-LANDING.md) · [Arquitetura](ARQUITETURA-HIBRIDA-E-OPERACAO.md) · [Especificação](ESPECIFICACAO-MESTRE.md) · [Prompt](../PROMPT-MESTRE.md) · [Agente](../agent/README.md).

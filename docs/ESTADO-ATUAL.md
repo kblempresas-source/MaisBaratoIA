@@ -1,5 +1,9 @@
 # Estado atual
 
+## Checkpoint vigente 0.22.0 — 17/12/2026
+Produção 0.21.0 confirmada: SHA 320235b75cc82d8cb58d9abafbd623a0e76aa766, deploy 50056561969, 53/53 Node e smoke remoto aprovados. CI 50056562022: foundation/Windows aprovados; runtime falhou na medição de posição mobile durante animação. Código 0.22.0 SHA ca4d5239f89cf402dbb81852bbbb7bd99e908f9a remove quatro textos do hero e mede layout com reduced-motion antes da asserção; CI/deploy a confirmar.
+Remoção dos quatro textos do hero. Documentação 1.2.5, entrada CONTEXTO-RETOMADA.md. Nove convites cadastrados e temporárias 24h conforme titular. Publicação dos grupos, domínio e fotos individuais não verificados. Próximo: integração Shopee/ML e transporte permitido. Histórico abaixo preservado.
+
 ## 0.21.0 — refinamento visual (17/12/2026)
 Hero com textos centralizados e oferta 3D à direita no desktop, radar decorativo à esquerda e faixa de benefícios integrada. Mobile empilhado, CTA central. 18 imagens Pexels distintas, paletas por tema, carregamento tardio, fontes documentadas em IMAGENS-LANDING.md e fallback visual. CSP restrita à landing para imagens Pexels; política de privacidade atualizada. Usuário confirmou nove grupos criados e convites cadastrados, mensagens temporárias 24h (configuração WhatsApp externa; não verificada pelo sistema). D1 e regras preservados. CI/deploy a conferir. Comercial real ainda pendente.
 

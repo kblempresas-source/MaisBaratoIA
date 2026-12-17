@@ -24,3 +24,8 @@ Sem novos blocos além de A–E. Documentos históricos não anulam decisões po
 
 ## Decisão vigente 16/12/2026 — operação rápida (0.18.0)
 O titular solicitou login básico, sem etapas extras de segurança. Login padrão: usuário fixo admin, ADMIN_PASSWORD como secret (mínimo 12 caracteres, sem senha padrão), sessão de sete dias e botão Sair. Nenhum cadastro de usuários, MFA ou Cloudflare Access obrigatório. Access/RBAC anterior fica opcional apenas quando AUTH_MODE=access explicitamente configurado, para compatibilidade, não é requisito de implantação. Proteções essenciais automáticas: HTTPS em produção, cookie HttpOnly/Secure/SameSite, sessão revogável, proteção de origem e limitação de tentativas reutilizando ANALYTICS_LIMIT já previsto. Definir senha uma única vez via painel Cloudflare ou wrangler secret put ADMIN_PASSWORD --config wrangler.production.jsonc; não enviar senha por chat/Git. Para desenvolvimento local usar .dev.vars ignorado. A decisão substitui requisitos anteriores de Access/MFA e evita verificações manuais redundantes; não altera permissões externas de afiliados e WhatsApp. Não realizar novo ciclo de auditoria extensa como pré-requisito para piloto; testes automatizados essenciais continuam.
+
+## Atualização 17/12/2026 — 1.2.5
+D17: nove grupos e convites cadastrados conforme titular, temporárias 24h; preservar dados.
+D18: landing tecnológica, hero central, oferta 3D, faixa interna e fotos por tema; retirar quatro textos redundantes do hero na 0.22.0.
+D19: Worker/D1 únicos em produção, login simples; documentação portável para outra IA se titular decidir. Contexto de retomada prevalece sobre instruções antigas.
