@@ -6,7 +6,7 @@ import {inviteUrl,inWindow,publicEligible,campaignKey} from '../src/domain.js';
 import worker from '../src/worker.js';
 function fixture(){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');
- for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql','0010_review_queue.sql','0011_commercial_priority.sql','0012_lomadee_api.sql','0013_lomadee_reconciliation.sql','0014_admin_sessions.sql','0015_site_settings.sql','0016_religious_community.sql','0017_category_provenance.sql','0018_hybrid_integrations.sql','0019_assisted_publication.sql','0020_offer_economics.sql','0021_external_price_checks.sql','0022_platform_promotions.sql','0023_magalu_batches.sql','0024_digital_community.sql','0025_hotmart_provider.sql','0026_hotmart_candidates.sql','0027_daily_supplier_coverage.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
+ for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql','0010_review_queue.sql','0011_commercial_priority.sql','0012_lomadee_api.sql','0013_lomadee_reconciliation.sql','0014_admin_sessions.sql','0015_site_settings.sql','0016_religious_community.sql','0017_category_provenance.sql','0018_hybrid_integrations.sql','0019_assisted_publication.sql','0020_offer_economics.sql','0021_external_price_checks.sql','0022_platform_promotions.sql','0023_magalu_batches.sql','0024_digital_community.sql','0025_hotmart_provider.sql','0026_hotmart_candidates.sql','0027_daily_supplier_coverage.sql','0028_auto_ads.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
  const prepare=sql=>({bind(...args){return {first:async()=>sqlite.prepare(sql).get(...args)??null,all:async()=>({results:sqlite.prepare(sql).all(...args)}),run:async()=>({meta:{changes:sqlite.prepare(sql).run(...args).changes}})};}});
  const DB={prepare,async batch(stmts){sqlite.exec('BEGIN');try{const out=[];for(const s of stmts)out.push(await s.run());sqlite.exec('COMMIT');return out;}catch(e){sqlite.exec('ROLLBACK');throw e;}}};
  const env={DB,APP_ENV:'dev',AUTH_MODE:'access',ACCESS_AUD:'test-aud',ADMIN_EMAILS:'admin@example.test'};
@@ -566,4 +566,28 @@ test('Busca diária Lomadee: escopo e unidades confirmados, não grava catálogo
  const rows=await lookupDailyLomadee(env,'panela',new Date(),fake);
  assert.equal(n,1);assert.equal(rows[0].price,1000);assert.equal(rows[0].signal.reference_cents,2000);
  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM price_observations').get().n,0);
+});
+
+import {deepLink,catalogOpportunities,huntCatalog} from '../src/auto-hunt.js';
+import {autoAdCycle,autoAdRows} from '../src/auto-ad-store.js';
+test('garimpo automático: catálogo, disponibilidade, link próprio sem POST, grupos e validade',async()=>{
+ const f=fixture(),now=new Date('2026-12-17T15:00:00Z'),invite='https://chat.whatsapp.com/fixture-only-1234';
+ f.sqlite.prepare("UPDATE communities SET status='active',invite_verified=1,admins_confirmed=1,invite_url=?,provider_filter='lomadee',category_include='',min_score=75 WHERE slug IN ('casa-utilidades','premium')").run(invite);
+ const groups=f.sqlite.prepare("SELECT * FROM communities WHERE status='active'").all();
+ const dest='https://www.brinox.com.br/panela-3l/p',brand={name:'Brinox',organization_id:'org',channel_id:'channel',sample_unit:'brl'};
+ const product={organizationId:'org',id:'prod',name:'Panela 3L',url:dest,available:true,options:[{id:'var',name:'Panela 3L',available:true,seller:'Brinox',categories:['Casa'],pricing:[{price:30,listPrice:50}],stocks:[{value:5}]}]};
+ let calls=0;const fake=async (url,opts)=>{calls++;assert.equal(opts.method,'GET');const path=new URL(url).pathname;if(path==='/affiliate/channels')return Response.json({data:[{id:'channel',active:true}]});if(path==='/affiliate/brands/org')return Response.json({data:{id:'org',name:'Brinox',slug:'brinox',network:{active:true},channels:[{availableChannel:{id:'channel'},shortUrls:['https://lmdee.link/fixture']}]}});return Response.json({data:[product]});};
+ const result=await huntCatalog({key:'fixture',brands:[brand],groups,fetcher:fake,pause:async()=>{},now});
+ assert.equal(result.ads.length,1);assert.equal(calls,3);assert.deepEqual(result.ads[0].groups,['casa-utilidades']);assert.match(result.ads[0].draft,/Referência informada no catálogo/);assert.doesNotMatch(result.ads[0].draft,/Economia verificada/);
+ assert.equal(new URL(result.ads[0].link).searchParams.get('url'),dest);assert.equal(deepLink('channel','https://evil.example/p','Brinox'),null);
+ assert.equal(catalogOpportunities({data:[{...product,available:false}]},brand).length,0);
+ assert.equal(catalogOpportunities({data:[{...product,options:[{...product.options[0],stocks:[{value:0}]}]}]},brand).length,0);
+ f.sqlite.prepare("UPDATE lomadee_brands SET organization_id='org',channel_id='channel',channel_matched=1,sample_unit='brl' WHERE name='Brinox'").run();
+ const env={...f.env,APP_ENV:'production',AUTO_HUNT_ENABLED:'true',LOMADEE_API_KEY:'fixture'};
+ const cycle=await autoAdCycle(env,now,fake,async()=>{});assert.equal(cycle.count,1);
+ assert.equal((await autoAdRows(f.env.DB,now)).length,1);
+ assert.equal((await autoAdCycle(env,now,fake,async()=>{})).state,'already_run');
+ assert.equal((await autoAdRows(f.env.DB,new Date(now.getTime()+7200000))).length,0);
+ assert.equal((await autoAdCycle(env,new Date(now.getTime()+7200000),fake,async()=>{})).count,0);
+ assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM price_observations').get().n,0);assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM assisted_publications').get().n,0);
 });
