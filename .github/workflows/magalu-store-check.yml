@@ -36,3 +36,18 @@ jobs:
             console.log('VITRINE '+JSON.stringify({http:r.status,redirect:!!location,sameStore,accessConfirmed:r.ok,storeProductLinks:products.size,explicitChallenge:/<title>[^<]*(?:access denied|just a moment|attention required|captcha)/i.test(html),storePathPresent:html.includes(slug)}));
           } catch(e){console.log('VITRINE '+JSON.stringify({accessConfirmed:false,error:e.name}));}
           JS
+      - name: Conferir destino público do link fornecido uma única vez
+        if: github.run_attempt == 1
+        run: |
+          node --input-type=module <<'JS'
+          import {magaluCode} from './src/magalu.js';
+          const original='https://magazineluiza.onelink.me/589508454/owh1l87q';
+          try {
+            const r=await fetch(original,{redirect:'manual',signal:AbortSignal.timeout(15000)});
+            const location=r.headers.get('location');
+            const u=location?new URL(location,original):null;
+            const official=u&&['www.magazineluiza.com.br','www.magazinevoce.com.br','magazineluiza.com.br'].includes(u.hostname)&&u.protocol==='https:'&&!u.username&&!u.password&&!u.port;
+            await r.body?.cancel();
+            console.log('ONELINK '+JSON.stringify({http:r.status,redirect:!!u,officialWebDestination:!!official,productCode:official?magaluCode(u.href):null,publicProduct:official&&magaluCode(u.href)?u.origin+u.pathname:null}));
+          } catch(e){console.log('ONELINK '+JSON.stringify({confirmed:false,error:e.name}));}
+          JS
