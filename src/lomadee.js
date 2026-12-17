@@ -48,7 +48,7 @@ export async function generateLomadeeLink(env,f,actor,now=new Date(),fetcher=fet
  const row=await first(db,"SELECT o.*,l.provider,l.external_id,l.merchant FROM price_observations o JOIN listings l ON l.id=o.listing_id WHERE o.id=?",oid);
  if(!row||row.provider!=='lomadee'||row.evidence_kind!=='manual_authorized'||row.available!==1||!row.external_id.startsWith(org+':')||Date.parse(row.observed_at)>now.getTime()||Date.parse(row.observed_at)<now.getTime()-Math.min(6*3600000,p.retention_days*86400000)||(row.expires_at&&Date.parse(row.expires_at)<=now.getTime()))throw Error('Observação inválida ou expirada');
  requireLomadeeOrganization(env,row.external_id,row.merchant);
- const opportunity=(await radar(db,now)).find(x=>x.o.id===oid);
+ const opportunity=(await radar(db,now,oid)).find(x=>x.o.id===oid);
  if(!opportunity?.analysis.eligible||opportunity.analysis.simulation)throw Error('Confirme economia objetiva antes de gerar link');
  const existing=await first(db,'SELECT state,short_url FROM lomadee_link_requests WHERE observation_id=?',oid);
  if(existing)return {state:existing.state,href:existing.short_url};
