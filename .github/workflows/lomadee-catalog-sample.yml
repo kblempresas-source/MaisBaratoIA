@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Consultar categorias registradas nas doze marcas piloto
+      - name: Validar classificação interna de produtos físicos na amostra real
         env:
           LOMADEE_API_KEY: ${{ secrets.LOMADEE_API_KEY }}
         run: node scripts/lomadee-catalog-sample.mjs

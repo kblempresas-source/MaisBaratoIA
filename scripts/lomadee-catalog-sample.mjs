@@ -1,6 +1,7 @@
 // Read-only sample; no raw catalog data, account identifiers, URLs, or secrets logged.
 import {createHash} from 'node:crypto';
 import {normalizeLomadee} from '../src/providers.js';
+import {classifyLomadee} from '../src/lomadee-product.js';
 import {complementaryBrand,channelMatch} from '../src/lomadee-scope.js';
 const key=process.env.LOMADEE_API_KEY;if(!key)throw Error('Secret ausente');
 const digest=x=>createHash('sha256').update(String(x??'')).digest('hex');
@@ -29,29 +30,24 @@ for(let page=1;page<=8;page++){
 }
 const brands=names.flatMap(name=>selected.get(name)?.size===1?[{name,id:[...selected.get(name)][0]}]:[]);
 console.log('Marcas do piloto com correspondência única e link disponível: '+brands.length+'/'+names.length);
-// Bounded survey of genuine registered categories, without persisting product data.
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-let requests=0,products=0,options=0,registered=0,validBrinox=0,examples=0;const start=Date.now();
-async function catalog(params){if(requests>=24)return null;if(requests>0)await sleep(6500);requests++;return get('/affiliate/products',params);}
-for(const b of brands){
- const body=await catalog({organizationIds:b.id,limit:50,isAvailable:true,page:1});
- if(!body)continue;if(body.data.some(p=>p.organizationId!==b.id))throw Error('Filtro de organização divergente');
- let n=0,cat=0,eligible=0,unknownUnit=0;
- for(const p of body.data){
-  products++;if(!Array.isArray(p.options))continue;
-  for(const o of p.options){
-   n++;options++;
-   const cats=Array.isArray(o.categories)?o.categories.filter(c=>typeof c==='string'&&c.trim()):[];
-   if(!cats.length)continue;cat++;registered++;
-   if(b.name!=='Brinox'){unknownUnit++;continue;}
-   const rows=normalizeLomadee({data:[{...p,options:[o]}]},new Date(),new Map([[b.id,'brl']]));
-   if(!rows.length)continue;eligible++;validBrinox++;
-   if(examples>=2)continue;
-   let u;try{u=new URL(p.url)}catch{continue;}
-   if(u.protocol!=='https:'||!['www.brinox.com.br','brinox.com.br','www.brinoxshop.com.br','brinoxshop.com.br'].includes(u.hostname)||u.username||u.password||u.port||u.pathname==='/')continue;
-   console.log('CANDIDATO '+JSON.stringify({marca:b.name,produto:rows[0].title,price:o.pricing[0].price,centavos:rows[0].price_cents,categoria:rows[0].category,url:u.origin+u.pathname}));examples++;
-  }
- }
- console.log('MARCA_AMOSTRA '+JSON.stringify({marca:b.name,produtos:body.data.length,variantes:n,comCategoria:cat,normalizadas:eligible,unidadePendente:unknownUnit}));
+// Validate the new internal taxonomy with real, read-only samples.
+let products=0,options=0,classified=0,eligible=0,examples=0;
+for(const b of brands.filter(b=>['Brinox','Toymania','UP Kids','Candide','Sofá na Caixa','Lojão dos Esportes'].includes(b.name))){
+ const body=await get('/affiliate/products',{organizationIds:b.id,limit:50,isAvailable:true,page:1});
+ if(!body)continue;if(body.data.some(p=>p.organizationId!==b.id))throw Error('Filtro divergente');
+ let n=0,matched=0,valid=0;const segments={};
+ for(const p of body.data){products++;for(const o of Array.isArray(p.options)?p.options:[]){
+  options++;n++;if(p.available!==true||o.available!==true)continue;
+  const c=classifyLomadee(p.name,Array.isArray(o.categories)?o.categories:[]);if(!c)continue;
+  classified++;matched++;segments[c.segment||'provider']=(segments[c.segment||'provider']||0)+1;
+  if(b.name!=='Brinox')continue;
+  const rows=normalizeLomadee({data:[{...p,options:[o]}]},new Date(),new Map([[b.id,'brl']]));
+  if(!rows.length)continue;eligible++;valid++;
+  if(examples>=2)continue;
+  let u;try{u=new URL(p.url)}catch{continue;}
+  if(u.protocol!=='https:'||!['www.brinox.com.br','brinox.com.br','www.brinoxshop.com.br','brinoxshop.com.br'].includes(u.hostname)||u.username||u.password||u.port||u.pathname==='/')continue;
+  const r=rows[0];console.log('CANDIDATO '+JSON.stringify({marca:b.name,produto:r.title,precoCentavos:r.price_cents,categoria:r.category,origem:r.category_source,url:u.origin+u.pathname}));examples++;
+ }}
+ console.log('MARCA_AMOSTRA '+JSON.stringify({marca:b.name,produtos:body.data.length,variantes:n,classificadasDisponiveis:matched,normalizadas:valid,segmentos:segments}));
 }
-console.log('RESUMO '+JSON.stringify({requests,products,options,registered,validBrinox,examples,duracaoMs:Date.now()-start}));
+console.log('RESUMO '+JSON.stringify({products,options,classified,eligible,examples}));

@@ -14,7 +14,7 @@ const taxonomy=[
  ['mundo-pet','Pet',/\b(?:racao|arranhador|comedouro|bebedouro pet|coleira|areia sanitaria|tapete higienico|cama pet|brinquedo para (?:cao|cachorro|gato))\b/],
  ['mundo-infantil','Infantil',/\b(?:brinquedos?|bonecas?|bonecos?|pelucias?|carrinhos de bebe|bercos?|fraldas?|mamadeiras?|chupetas?|lego|quebra-cabecas?|massinha|chocalhos?|miniaturas?|roupa infantil|vestido infantil|tenis infantil|sandalia infantil|body bebe|macacao bebe|infantil|bebe)\b/],
  ['automotivo','Automotivo',/\b(?:pneus?|calotas?|palhetas?|oleo motor|bateria automotiva|tapete automotivo|pastilha de freio|capacete motocicl|amortecedor)\b/],
- ['esporte-fitness','Esporte e Fitness',/\b(?:halteres?|anilhas?|esteiras? ergometricas?|bicicletas? ergometricas?|kettlebell|chuteiras?|raquetes?|bola de (?:futebol|volei|basquete)|tenis de corrida|luvas? de boxe|colchonete|elastico de treino|equipamento fitness|whey)\b/],
+ ['esporte-fitness','Esporte e Fitness',/\b(?:halter(?:es)?|anilhas?|esteiras? ergometricas?|bicicletas? ergometricas?|kettlebell|chuteiras?|raquetes?|bola de (?:futebol|volei|basquete)|tenis de corrida|luvas? de boxe|colchonete|elastico de treino|equipamento fitness|whey)\b/],
  ['gamer','Gamer',/\b(?:gamer|gamepad|console|joystick|placa de video)\b/],
  ['tecnologia','Eletrônicos',/\b(?:smartphones?|notebooks?|tablets?|fones? bluetooth|headphones?|monitores?|roteadores?|carregadores?|ssd|pendrive|smartwatch|teclados?|mouse|celulares?)\b/],
  ['ferramentas','Ferramentas',/\b(?:furadeiras?|parafusadeiras?|alicates?|serras? eletricas?|chaves? de fenda|martelos?|esmerilhadeiras?|trenas?)\b/],
@@ -31,7 +31,7 @@ export function classifyLomadee(title,categories=[],variant=''){
  // Specific audience/product intent beats broad nouns (e.g. infant shoes, pet bed).
  const explicit=matches.find(([slug])=>['religioso','mundo-pet','mundo-infantil','automotivo','esporte-fitness','gamer'].includes(slug));
  const hit=explicit|| (matches.length===1?matches[0]:null);
- if(hit){const [segment,category,re]=hit;return {category,segment,category_original:original,category_source:'title_rule',classification_evidence:'Termo do título/variante: '+name.match(re)[0]};}
+ if(hit){const [segment,category,re]=hit;return {category,segment,category_original:original,category_source:'title_rule',classification_evidence:'Termo do título: '+name.match(re)[0]};}
  if(cats.length&&lomadeePhysical(title,cats)&&lomadeePhysical(title,cats.at(-1)))return {category:cats.at(-1),segment:'',category_original:original,category_source:'provider',classification_evidence:'Categoria registrada pelo fornecedor'};
  return null;
 }
