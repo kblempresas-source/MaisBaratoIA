@@ -15,7 +15,7 @@ import {providerPage} from './provider-view.js';
 import {assistedOffer,hybridData,resolveLomadeeRegistry} from './hybrid-integrations.js';
 import {saveExternalCheck} from './external-research.js';
 import {savePlatformPromotion,saveOfferEvidence} from './offer-economics.js';
-import {magaluOffer,magaluData,magaluPage,magaluProductUrl} from './magalu.js';
+import {magaluOffer,magaluData,magaluPage,magaluLinkForObservation} from './magalu.js';
 import {mercadoLivreOffer,mercadoLivreData,mercadoLivrePage} from './mercado-livre.js';
 import {enqueueAssisted,assistedAction,assistedRows,assistedPage} from './assisted-publication.js';
 import {changeHunt,listHunts,scheduledCycle} from './scheduler.js';
@@ -126,7 +126,7 @@ async function admin(req,env,ctx,url){
   else if(action==='external-check'){if(env.APP_ENV!=='production')throw Error('Confirme ambiente de produção');await saveExternalCheck(db,f,actor);return redirect('/admin/radar');}
   else if(action==='economics'){if(env.APP_ENV!=='production')throw Error('Confirme ambiente de produção');await saveOfferEvidence(db,f,actor);return redirect('/admin/radar');}
   else if(action==='magalu-capture'){const item=magaluOffer(f);await importBatch(db,item.provider,[item],{actor,simulation:env.APP_ENV!=='production',env});return redirect('/admin/magalu');}
-  else if(action==='magalu-link'){if(f.get('attested')!=='on')throw Error('Confirme link autorizado');const o=await first(db,"SELECT o.id,l.external_id FROM price_observations o JOIN listings l ON l.id=o.listing_id WHERE o.id=? AND l.provider='magalu' AND o.evidence_kind='manual_authorized'",f.get('observation'));const href=magaluProductUrl(f.get('url'));if(!o||!href||new URL(href).pathname.match(/\\/p\\/([a-z0-9]+)(?:\\/|$)/i)?.[1]?.toLowerCase()!==o.external_id.toLowerCase())throw Error('Link inválido ou produto divergente');await saveAffiliateLink(db,o.id,href,f.get('source_ref'),actor,new Date(),env);return redirect('/admin/magalu');}
+  else if(action==='magalu-link'){if(f.get('attested')!=='on')throw Error('Confirme link autorizado');const o=await first(db,"SELECT o.id,l.external_id FROM price_observations o JOIN listings l ON l.id=o.listing_id WHERE o.id=? AND l.provider='magalu' AND o.evidence_kind='manual_authorized'",f.get('observation'));const href=o&&magaluLinkForObservation(f.get('url'),f.get('destination'),o.external_id);if(!href)throw Error('Link inválido ou produto divergente');await saveAffiliateLink(db,o.id,href,f.get('source_ref'),actor,new Date(),env,f.get('destination'));return redirect('/admin/magalu');}
   else if(action==='meli-capture'){const item=mercadoLivreOffer(f);await importBatch(db,item.provider,[item],{actor,simulation:env.APP_ENV!=='production',env});return redirect('/admin/mercado-livre');}
   else if(action==='meli-link'){if(f.get('attested')!=='on')throw Error('Confirme o link autorizado');const o=await first(db,"SELECT o.id FROM price_observations o JOIN listings l ON l.id=o.listing_id WHERE o.id=? AND l.provider='mercado-livre' AND o.evidence_kind='manual_authorized'",f.get('observation'));if(!o)throw Error('Observação inválida');await saveAffiliateLink(db,o.id,f.get('url'),f.get('source_ref'),actor,new Date(),env);return redirect('/admin/mercado-livre');}
   else if(action==='assisted'){const item=assistedOffer(f);const result=await importBatch(db,item.provider,[item],{actor,simulation:env.APP_ENV!=='production',env});message='Importados: '+result.imported+' · Duplicados: '+result.duplicates;}
