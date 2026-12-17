@@ -29,6 +29,17 @@ export function resolvedMagalu(body){
  if(body?.status!=='success'||![store,'magazine'+store].includes(name)||(input&&![store,'magazine'+store].includes(input))||! /^[a-zA-Z0-9_-]{1,80}$/.test(promoter))throw Error('Loja inválida ou ambígua');
  return {name,promoter};
 }
+// Numeric BRL fields were confirmed against a real official promotion in run 50125146994.
+export function magaluCommercialPrice(item){
+ const cents=v=>typeof v==='number'&&Number.isFinite(v)&&v>0&&v<=1000000&&Math.abs(v*100-Math.round(v*100))<0.000001?Math.round(v*100):null;
+ const current=cents(item?.current_price),reference=cents(item?.original_price);
+ if(!current||!reference||reference<current)return null;
+ for(const k of ['price','price_to','product_price'])if(item[k]!=null&&cents(item[k])!==current)return null;
+ if(item.price_from!=null&&cents(item.price_from)!==reference)return null;
+ const pct=(reference-current)/reference*100;
+ if(typeof item.discount_pct!=='number'||!Number.isFinite(item.discount_pct)||Math.abs(item.discount_pct-pct)>0.2)return null;
+ return {current,reference};
+}
 export function normalizeMagaluBatch(body,codes,account,hosts){
  if(!Array.isArray(body?.links)||body.links.length!==codes.length||String(body?.promoter_id||'')!==account.promoter||! [store,'magazine'+store].includes(String(body.store_name||'').toLowerCase()))throw Error('Resposta ou promotor inválido');
  const out=new Map();
@@ -60,7 +71,7 @@ export async function generateMagaluBatch(env,ids,actor,now=new Date(),fetcher=f
   const saved=await first(db,'SELECT observation_id,state FROM magalu_link_candidates WHERE observation_id=?',id);
   if(saved){existing.push(saved);continue;}
   if(await first(db,'SELECT observation_id FROM affiliate_links WHERE observation_id=?',id)){existing.push({observation_id:id,state:'linked'});continue;}
-  rows.push({id,code:r.o.external_id.toLowerCase()});
+  rows.push({id,code:r.o.external_id.toLowerCase(),price:r.o.price_cents});
  }
  if(!rows.length)return {created:0,existing:existing.length};
  if(new Set(rows.map(r=>r.code)).size!==rows.length)throw Error('Código repetido no lote');
@@ -74,6 +85,7 @@ export async function generateMagaluBatch(env,ids,actor,now=new Date(),fetcher=f
   const codes=rows.map(r=>r.code);
   const body=await request('/api/v1/links/bulk',{store_name:account.name,navigation_ids:codes,utm_campaign:'maisbarato_'+batch.replaceAll('-',''),utm_source:'whatsapp'},fetcher);
   const result=normalizeMagaluBatch(body,codes,account,p.affiliate_hosts);
+  for(const row of rows){const item=body.links.find(x=>String(x.navigation_id).toLowerCase()===row.code),price=magaluCommercialPrice(item);if(!price||price.current!==row.price)throw Error('Preço Magalu divergente; reconferir antes de publicar');}
   await db.batch([...rows.map(r=>{const x=result.get(r.code);return db.prepare("UPDATE magalu_link_candidates SET state='candidate',url=?,destination=?,updated_at=? WHERE observation_id=? AND batch_id=? AND state='requested'").bind(x.href,x.dest,at,r.id,batch);}),db.prepare("UPDATE magalu_batch_runs SET state='done' WHERE id=?").bind(batch),db.prepare("INSERT INTO audit_log(id,actor,action,entity) VALUES(?,?,'magalu.batch.candidate',?)").bind(crypto.randomUUID(),actor,batch)]);
   return {created:rows.length,existing:existing.length};
  }catch{
