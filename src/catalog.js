@@ -1,4 +1,5 @@
 import {observationInput,analyze,draftText,matchCommunities} from './intelligence.js';
+import {externalChecks,researchQueries} from './external-research.js';
 import {gtinKey,comparisonFor} from './offer-comparison.js';
 import {lomadeePhysical,classifyLomadee} from './lomadee-product.js';
 const all=async(db,sql,...args)=>(await db.prepare(sql).bind(...args).all()).results;
@@ -32,7 +33,8 @@ export async function radar(db,now=new Date()){
   const prev=await all(db,"SELECT listing_id,evidence_kind,available,shipping_cents,price_cents,observed_at FROM price_observations WHERE listing_id=? AND evidence_kind=? AND observed_at<? AND observed_at>=? ORDER BY observed_at DESC LIMIT 1000",o.listing_id,o.evidence_kind,o.observed_at,new Date(Math.max(Date.parse(o.observed_at)-historyDays*86400000,now.getTime()-historyDays*86400000)).toISOString());
   const comparison=o.evidence_kind==='simulation'?null:await comparisonFor(db,o,now);
   const verified=o.evidence_kind==='simulation'?null:await first(db,'SELECT * FROM offer_evidence WHERE observation_id=?',o.id);
-  const analysis=analyze(o,prev,now,comparison,verified);result.push({o,analysis,draft:draftText(o,analysis),groups:matchCommunities(o,analysis,groups,settings,now)});
+  const external=await externalChecks(db,o,now);
+  const analysis=analyze(o,prev,now,comparison,verified,external);result.push({o,analysis,external,researchQueries:researchQueries(o),draft:draftText(o,analysis),groups:matchCommunities(o,analysis,groups,settings,now)});
  }
  return result.sort((a,b)=>Number(b.analysis.eligible)-Number(a.analysis.eligible)||b.analysis.score-a.analysis.score||(b.analysis.economics?.best?.saving_cents??0)-(a.analysis.economics?.best?.saving_cents??0));
 }
