@@ -180,7 +180,7 @@ export function deepLink(channel,dest,brand){
  if(!validId(channel)||!publicProduct(dest,hosts[brand]||[]))return null;
  const u=new URL('https://lmdee.link/deep/'+encodeURIComponent(channel));u.searchParams.set('url',dest);u.searchParams.set('mdasc','maisbarato-ia');return u.href;
 }
-export async function huntCatalog({key,brands,groups,limit=6,fetcher=fetch,pause=sleep,now=new Date(),pageNo=1,excluded=new Set(),remaining={}}){
+export async function huntCatalog({key,brands,groups,limit=6,fetcher=fetch,pause=sleep,now=new Date(),pageNo=1,excluded=new Set(),remaining={},isExcluded=async()=>false}){
  const ads=[],stats={brands:0,examined:0,candidates:0,links:0,errors:0,blocked:0};
  const channel=brands[0]?.channel_id;
  if(!key||!validId(channel)||brands.some(b=>b.channel_id!==channel))throw Error('Canal não confirmado');
@@ -201,6 +201,7 @@ export async function huntCatalog({key,brands,groups,limit=6,fetcher=fetch,pause
  }
  for(const p of candidates){
   if(ads.length>=limit)break;
+  if(await isExcluded(p.url))continue;
   const expiry=iso(now.getTime()+2*3600000),terms='Preço e disponibilidade informados pela API oficial da Lomadee; condições podem mudar.';
   const link=deepLink(channel,p.url,p.merchant);if(!link)continue;
   const ad=makeAd({...p,expiry,terms,link},groups,now);if(ad){const destinations=ad.groups.filter(g=>(remaining[g]??3)>0);if(!destinations.length)continue;ad.groups=destinations;for(const g of destinations)remaining[g]=(remaining[g]??3)-1;ads.push(ad);stats.links++;}
