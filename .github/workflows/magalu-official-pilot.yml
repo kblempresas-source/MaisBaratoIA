@@ -1,0 +1,49 @@
+name: Piloto de ofertas oficiais Magalu
+on:
+  push:
+    branches: ['feat/bloco-a-fundacao']
+    paths: ['.github/workflows/magalu-official-pilot.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Conferir publicação oficial recente e gerar um lote de candidatos
+        run: |
+          node --input-type=module <<'JS'
+          const candidates=[{code:'cab2d05h2f',post:'79831',price:22926},{code:'kg64f4g3h6',post:'79828',price:205380,coupon:'TOMA150'}];
+          const r=await fetch('https://t.me/s/parceiromagaludivulgador',{redirect:'error',signal:AbortSignal.timeout(15000)});
+          if(!r.ok)throw Error('Fonte pública indisponível');
+          const html=await r.text(),now=Date.now();
+          const qualified=[];
+          for(const c of candidates){
+            const anchor=html.indexOf('data-post="parceiromagaludivulgador/'+c.post+'"');
+            if(anchor<0)continue;
+            const next=html.indexOf('data-post="',anchor+20);
+            const chunk=html.slice(anchor,next<0?undefined:next);
+            const t=Date.parse(chunk.match(/<time\b[^>]*datetime="([^"]+)"/)?.[1]||'');
+            const plain=chunk.replace(/<[^>]+>/g,' ').replace(/&nbsp;|&#160;/g,' ').replace(/&#36;/g,'$').replace(/\s+/g,' ');
+            const money=(c.price/100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+            if(Number.isFinite(t)&&t<=now&&t>=now-8*3600000&&plain.includes(c.code)&&plain.includes(money)&&(!c.coupon||plain.includes(c.coupon)))qualified.push(c);
+          }
+          console.log('FONTE_CONFERIDA '+JSON.stringify({count:qualified.length,codes:qualified.map(x=>x.code)}));
+          if(!qualified.length)throw Error('Nenhuma publicação recente coincidente: nenhum POST');
+          const base='https://ia.magalu.com.br',store='in_1589922';
+          async function call(path,body){const r=await fetch(base+path,{method:body?'POST':'GET',headers:{accept:'application/json',...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:'error',signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('Magalu HTTP '+r.status);return r.json();}
+          const a=await call('/api/v1/links/resolve-store?store_name='+store);
+          if(a.status!=='success'||String(a.store_name).toLowerCase()!==store||!a.promoter_id)throw Error('Loja divergente');
+          const b=await call('/api/v1/links/bulk',{store_name:store,navigation_ids:qualified.map(x=>x.code),utm_campaign:'maisbarato_piloto_oficial_20261217',utm_source:'whatsapp'});
+          if(String(b.promoter_id)!==String(a.promoter_id)||!Array.isArray(b.links))throw Error('Resposta ambígua');
+          const rows=[];
+          for(const c of qualified){const x=b.links.filter(z=>String(z.navigation_id)===c.code);if(x.length!==1)continue;const item=x[0];
+            const d=new URL(item.canonical_product_url),l=new URL(item.affiliate_url);
+            if(String(item.promoter_id)!==String(a.promoter_id)||d.protocol!=='https:'||d.hostname!=='www.magazineluiza.com.br'||!d.pathname.split('/').includes(c.code)||l.protocol!=='https:'||l.hostname!=='magazineluiza.onelink.me'||!/^\/589508454\/[a-zA-Z0-9]{6,40}$/.test(l.pathname))continue;
+            const vals={};
+            for(const k of ['original_price','current_price','price','price_from','price_to','product_price','discount_pct'])if(typeof item[k]==='number'&&Number.isFinite(item[k]))vals[k]=item[k];else if(typeof item[k]==='string'&&/^[R$\s\d.,%]+$/.test(item[k])&&item[k].length<30)vals[k]=item[k];
+            rows.push({code:c.code,officialPriceCents:c.price,coupon:c.coupon||null,values:vals,link:l.href,destination:d.origin+d.pathname,matchedPromoter:true,availabilityConfirmed:false});
+          }
+          console.log('PILOTO_MAGALU '+JSON.stringify({returned:rows.length,requested:qualified.length,rows}));
+          JS
