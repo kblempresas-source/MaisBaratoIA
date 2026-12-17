@@ -348,7 +348,7 @@ test('fila assistida exige gates, revisão e link; entrega declarada não é con
  await assert.rejects(enqueueAssisted({...env,ASSISTED_PUBLICATION_ENABLED:'false'},form,'admin',now));
  const id=await enqueueAssisted(env,form,'admin',now);assert.ok(id);assert.equal(await enqueueAssisted(env,form,'admin',now),null);
  const task=new URLSearchParams({id,attested:'on',receipt_ref:'Fixture de conferência humana'});
- assert.equal(await assistedAction(env,'confirm',task,'admin',now),null);
+ await assert.rejects(assistedAction(env,'confirm',task,'admin',now));
  const handoff=await assistedAction(env,'handoff',task,'admin',now);assert.equal(handoff.payload,payload);
  assert.equal(f.sqlite.prepare('SELECT status FROM assisted_publications').get().status,'handed_off');
  await assert.rejects(assistedAction(env,'handoff',task,'admin',now));
