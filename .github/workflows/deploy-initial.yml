@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Testes essenciais (hotfix 0.43.1 — fetch compatível e repetição de ciclo vazio)
+      - name: Testes essenciais (hotfix 0.43.1 — diagnóstico por fornecedor e fetch vinculado)
         run: npm run check && npm test
       - name: Validar runtime local antes da migração remota
         env:
