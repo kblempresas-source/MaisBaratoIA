@@ -22,7 +22,8 @@ jobs:
           async function call(path,body){const r=await fetch(root+path,{headers,method:body?'POST':'GET',...(body?{body:JSON.stringify(body)}:{}),redirect:'error',signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('HTTP '+r.status);const d=await r.json();if(!d.success)throw Error('Consulta recusada');return d.result;}
           if((await call('')).name!=='maisbarato-ia-db')throw Error('Banco divergente');
           async function query(sql){return (await call('/query',{sql}))[0].results;}
-          console.log('GRUPOS '+JSON.stringify(await query("SELECT slug,name,kind,daily_limit,min_score,requires_history,requires_coupon,requires_expiry,provider_filter,category_include FROM communities WHERE status='active' AND invite_verified=1 AND admins_confirmed=1 ORDER BY sort_order")));
-          console.log('POLITICAS '+JSON.stringify(await query("SELECT provider,catalog,links,channel_allowed,history_allowed,retention_days,CASE WHEN verified_at IS NOT NULL AND evidence<>'' THEN 1 ELSE 0 END verified FROM provider_policies WHERE provider IN ('magalu','lomadee')")));
-          console.log('ESTADO '+JSON.stringify(await query("SELECT (SELECT COUNT(*) FROM price_observations WHERE evidence_kind='manual_authorized') observations,(SELECT COUNT(*) FROM affiliate_links) links,(SELECT COUNT(*) FROM assisted_publications) publications,(SELECT enabled FROM settings WHERE id=1) scheduling")));
+          console.log('CICLOS '+JSON.stringify(await query("SELECT slot,state,count FROM auto_ad_runs ORDER BY started_at DESC LIMIT 8")));
+          console.log('ANUNCIOS_VIGENTES '+JSON.stringify(await query("SELECT provider,COUNT(*) AS n FROM auto_ads WHERE expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now') GROUP BY provider")));
+          console.log('ANUNCIOS_DIA '+JSON.stringify(await query("SELECT provider,COUNT(*) AS n FROM auto_ads GROUP BY provider")));
+          console.log('PEDIDOS_MAGALU '+JSON.stringify(await query("SELECT day,COUNT(*) AS n FROM magalu_auto_requests GROUP BY day")));
           JS
