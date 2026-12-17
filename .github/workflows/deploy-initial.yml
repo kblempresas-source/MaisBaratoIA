@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Testes essenciais (0.36.0 — Hotmart e foto digital)
+      - name: Testes essenciais (0.36.0 — Hotmart e foto digital (testes de provedores corrigidos))
         run: npm run check && npm test
       - name: Validar runtime local antes da migração remota
         env:
