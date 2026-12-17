@@ -1,5 +1,8 @@
 # Estado atual
 
+## 0.23.0 — curadoria e comparação sem frete
+Publicação solicitada em 17/12/2026. Inclui escopo complementar da Lomadee, comparação por identidade/GTIN, deduplicação por comunidade na simulação, filtro conservador de produtos físicos, preço sem frete e identificação publicitária curta. Preservar D1, credenciais, grupos e flags existentes; não ativar coleta, cron, IA ou envio real. Deploy a conferir.
+
 ## Regra vigente — frete e identificação publicitária (17/12/2026)
 Titular determinou que frete depende do endereço/CEP do cliente. Comparação, histórico, pontuação, orçamento por grupo e seleção utilizam preço do produto sem frete; frete desconhecido não desqualifica por si só. Não prometer menor custo total entregue. Frete interno de referência não é valor público. Mensagens geradas usam 'Frete calculado pela loja conforme seu CEP.' e 'Publicidade · Link de afiliado.' no lugar da frase 'Podemos receber comissão pela compra.'. Revisão editorial exige avisos atuais; não remover ressalvas materiais. Comparação continua por equivalência verificada, condição, atualidade e estoque. Esta regra prevalece sobre menções anteriores a total com frete conhecido. Código aa9aa0f66f4abf322c0525e5e2140664e7847f3a, CI 50078431341; deploy comercial não realizado.
 

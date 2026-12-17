@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Testes essenciais (Lomadee credencial)
+      - name: Testes essenciais (0.23.0 — curadoria e frete por CEP)
         run: npm run check && npm test
       - name: Conferir configurações e destino
         run: node scripts/deploy-preflight.mjs
