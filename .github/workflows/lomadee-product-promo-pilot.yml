@@ -1,0 +1,43 @@
+name: Piloto de produto promocional Lomadee
+on:
+  push:
+    branches: ['feat/bloco-a-fundacao']
+    paths: ['.github/workflows/lomadee-product-promo-pilot.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      LOMADEE_API_KEY: ${{ secrets.LOMADEE_API_KEY }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      MB_D1_ID: ${{ secrets.MB_D1_ID }}
+    steps:
+      - name: Gerar link Custom apenas para produto promocional exato
+        run: |
+          node --input-type=module <<'JS'
+          const e=process.env,root='https://api.cloudflare.com/client/v4/accounts/'+e.CLOUDFLARE_ACCOUNT_ID+'/d1/database/'+e.MB_D1_ID;
+          if(!e.LOMADEE_API_KEY||!e.CLOUDFLARE_API_TOKEN||!e.MB_D1_ID)throw Error('Configuração ausente');
+          const cf={authorization:'Bearer '+e.CLOUDFLARE_API_TOKEN,'content-type':'application/json'};
+          async function get(url,opts){const r=await fetch(url,{...opts,redirect:'error',signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('HTTP '+r.status);return r.json();}
+          if((await get(root,{headers:cf})).result?.name!=='maisbarato-ia-db')throw Error('Banco divergente');
+          const q=await get(root+'/query',{method:'POST',headers:cf,body:JSON.stringify({sql:"SELECT organization_id,channel_id FROM lomadee_brands WHERE name='Candide' AND channel_matched=1 AND sample_unit='brl'"})});
+          const rows=q.result?.[0]?.results;if(rows?.length!==1||!rows[0].organization_id||!rows[0].channel_id)throw Error('Marca divergente');
+          const {organization_id:org,channel_id:channel}=rows[0],headers={'x-api-key':e.LOMADEE_API_KEY,accept:'application/json'},api='https://api.lomadee.com.br';
+          const dest='https://www.candide.com.br/pista-para-miniveiculos-homemaranha-salto-em-chamas-58108/p';
+          const ch=await get(api+'/affiliate/channels',{headers});if(!ch.data?.some(x=>x.id===channel&&x.active===true))throw Error('Canal inativo');
+          const u=new URL(api+'/affiliate/products');for(const [k,v] of Object.entries({organizationIds:org,search:'Salto em Chamas',limit:'50',isAvailable:'true'}))u.searchParams.set(k,v);
+          const result=await get(u,{headers});
+          const matches=result.data?.filter(p=>p.organizationId===org&&p.url===dest&&p.name==='Pista para miniveículos Homem-Aranha - Salto em Chamas'&&p.available===true&&p.options?.filter(o=>o.available===true&&o.pricing?.length===1&&o.pricing[0].price===49.99&&o.pricing[0].listPrice===59.99).length===1);
+          if(matches?.length!==1)throw Error('Preço ou variante divergente, nenhum POST');
+          const r=await fetch(dest,{redirect:'error',signal:AbortSignal.timeout(15000)});const ok=r.ok;await r.body?.cancel();if(!ok)throw Error('Página pública indisponível, nenhum POST');
+          console.log('PRODUTO_PROMO '+JSON.stringify({title:matches[0].name,current:49.99,reference:59.99,availableInCatalog:true,merchantPromotionSource:'https://www.candide.com.br/oferta/produtos?map=oferta,category-1&page=12',productUrl:dest}));
+          const b=await get(api+'/affiliate/shortener/url',{method:'POST',headers:{...headers,'content-type':'application/json'},body:JSON.stringify({organizationId:org,type:'Custom',url:dest,mdasc:'maisbarato-piloto-candide-58108-20261217'})});
+          const links=Array.isArray(b)?b.filter(x=>(x?.availableChannel?.id===channel||x?.id===channel)&&!String(x.message??'').trim()&&x.shortUrls?.length===1):[];
+          if(links.length!==1)throw Error('Link/canal ambíguo; não repetir POST');
+          const l=new URL(links[0].shortUrls[0]);if(l.protocol!=='https:'||l.hostname!=='lmdee.link'||l.username||l.password||l.port||l.hash)throw Error('Domínio inválido');
+          console.log('LINK_PRODUTO_PROMO '+JSON.stringify({url:l.href,channelMatched:true,destination:dest,commissionConfirmed:false}));
+          JS
