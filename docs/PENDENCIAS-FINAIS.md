@@ -1,5 +1,13 @@
 # Pendências reais — 17/12/2026
 
+## Pendências vigentes — 17/12/2026, 13h39 MS
+- CONCLUÍDO: 0.32.0 em produção (deploy 50115681966, 82/82 testes, migração 0022 e smoke remoto aprovados); vitrine e OneLink Magalu confirmados; teste real da API Magalu em lote com um SKU aprovado (50116436581). Não repetir deploy, teste de resolução ou geração pontual sem novo motivo.
+- PRIORIDADE: conectar API Magalu ao Worker com limites, idempotência e validação de alias/promotor e código; fonte autorizada de códigos/promos, confirmar preço/estoque/unidade e natureza do desconto, condições de uso/retencão e custo/limites de API. Usar somente campos conferidos; não publicar a partir de preço riscado. Lote 100 é limite divulgado, não ensaiado; piloto teve um item. Ainda sem coleta/comissão/automação de envio ativa.
+- Shopee: API pendente de aprovação; portal e promoções oficiais via fluxo autorizado como alternativa, sem endpoints privados. Lomadee: API conectada, 12 marcas vinculadas, link próprio do teste validado; falta ativação comercial autorizada e primeira vantagem verificável. Mercado Livre/Amazon postergados.
+- Obter primeira oferta com vantagem real ou promoção explícita conferida, link próprio e revisão de condições. Depois testar entrega no grupo próprio opt-in. Atribuição de comissão somente após venda elegível comprovada; não gerar compras/cliques artificiais.
+- Preservar prioridade de volume com análise proporcional; não exigir histórico universal. Sem fila ativada, sem novos secrets, sem alteração de convites.
+
+
 ## Investigação externa 0.31.0 — 17/12/2026
 - Produção 0.30.0: deploy 50110576716 aplicou 0020 e atualizou Worker 38254b62-4480-48c2-866e-d14258c34235; smoke expirou por timeout. Revalidação independente [50111008213](https://github.com/kblempresas-source/MaisBaratoIA/actions/runs/50111008213) aprovada, sem reinstalação. 78/78 Node previamente aprovados.
 - Nova migração 0021 e módulo external-research: referências de vendedores independentes, preço efetivo, fonte pública, condições, identidade, data e atestação humana, inclusive preço inferior ao nosso. Expiram com a observação/limite de retenção; exigem política existente. Radar gera consultas assistidas de comparação, histórico e cupom. Nenhum scraping, API privada, checkout automático ou integração externa de busca nova. Usa o menor equivalente conhecido para calcular comparação e bloqueia quando existe preço inferior, inclusive se já havia evidência positiva anterior. Referências antigas de comparadores são pistas de pesquisa e não foram gravadas como conferência atual. 
