@@ -317,3 +317,5 @@ test('Lomadee: reais confirmados por organização, conversão exata e classific
 
 import {classifyLomadee} from '../src/lomadee-product.js';
 test('categoria ausente: classifica por termos concretos, bloqueia serviços e ambiguidade',()=>{for(const [name,segment] of [['Jogo de Panelas Brinox','casa-utilidades'],['Boneca articulada','mundo-infantil'],['Bíblia de estudo','religioso'],['Tênis infantil','mundo-infantil'],['Pneu aro 15','automotivo'],['Halter de 5 kg','esporte-fitness']])assert.equal(classifyLomadee(name)?.segment,segment);for(const name of ['Cupom de 20% em panelas','Assinatura mensal de brinquedos','Desconto genérico','Produto especial','Panela e smartphone'])assert.equal(classifyLomadee(name),null);assert.equal(classifyLomadee('Panela',[]).category_original,'');assert.equal(classifyLomadee('Panela',['Cozinha']).category_original,'Cozinha');});
+
+test('cupom singular e plural não vira produto físico',()=>{for(const s of ['Cupom para panela','Cupons para panelas'])assert.equal(classifyLomadee(s),null);});
