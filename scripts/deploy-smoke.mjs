@@ -9,7 +9,7 @@ for(let n=0;n<8;n++){
  await new Promise(r=>setTimeout(r,3000));
 }
 assert.ok(health?.ok,'Health check falhou');assert.equal(health.version,'0.43.1');assert.equal(health.magaluResearch,true,'Flag Magalu ausente no Worker');
-const landing=await call('/');assert.equal(landing.status,200);const html=await landing.text();assert.match(html,/offer-scene/);assert.match(html,/Oferta fictícia/);assert.match(html,/<div class="tech-strip">/);assert.doesNotMatch(html,/<div class="tech-eyebrow">|<div class="tech-trust">/);assert.match(landing.headers.get('content-security-policy'),/images\.pexels\.com/);
+const landing=await call('/');assert.equal(landing.status,200);const html=await landing.text();assert.doesNotMatch(html,/class="offer-scene"|Oferta fictícia|<div class="tech-strip">|<section class="tech-hero">|Seu próximo achado|Escolha sua comunidade ideal|Busque uma categoria|<form class="search"/);assert.match(html,/id="comunidades"/);assert.match(html,/id="como-funciona"/);assert.doesNotMatch(html,/<div class="tech-eyebrow">|<div class="tech-trust">/);assert.match(landing.headers.get('content-security-policy'),/images\.pexels\.com/);
 const gate=await call('/admin');assert.equal(gate.status,303);assert.equal(gate.headers.get('location'),'/admin/login');
 const signed=await call('/admin/login',{method:'POST',headers:{origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({username:'admin',password:process.env.ADMIN_PASSWORD})});
 assert.equal(signed.status,303,'Login remoto falhou');const cookie=signed.headers.get('set-cookie')?.split(';')[0];assert.ok(cookie,'Sessão ausente');
