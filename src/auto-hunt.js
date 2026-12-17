@@ -180,7 +180,7 @@ export function deepLink(channel,dest,brand){
  if(!validId(channel)||!publicProduct(dest,hosts[brand]||[]))return null;
  const u=new URL('https://lmdee.link/deep/'+encodeURIComponent(channel));u.searchParams.set('url',dest);u.searchParams.set('mdasc','maisbarato-ia');return u.href;
 }
-export async function huntCatalog({key,brands,groups,limit=6,fetcher=fetch,pause=sleep,now=new Date()}){
+export async function huntCatalog({key,brands,groups,limit=6,fetcher=fetch,pause=sleep,now=new Date(),pageNo=1,excluded=new Set(),remaining={}}){
  const ads=[],stats={brands:0,examined:0,candidates:0,links:0,errors:0,blocked:0};
  const channel=brands[0]?.channel_id;
  if(!key||!validId(channel)||brands.some(b=>b.channel_id!==channel))throw Error('Canal não confirmado');
@@ -192,18 +192,18 @@ export async function huntCatalog({key,brands,groups,limit=6,fetcher=fetch,pause
    const brand=(await json(fetcher,url('/affiliate/brands/'+b.organization_id),key)).data;
    if(!complementaryBrand(brand)||brand.id!==b.organization_id||!channelMatch(brand,channel).some(x=>Array.isArray(x.shortUrls)&&x.shortUrls.length&&!String(x.message??'').trim())){stats.blocked++;continue;}
    if(calls++)await pause(6500);
-   const body=await json(fetcher,url('/affiliate/products',{organizationIds:b.organization_id,isAvailable:'true',limit:50,page:1}),key);
+   const body=await json(fetcher,url('/affiliate/products',{organizationIds:b.organization_id,isAvailable:'true',limit:50,page:pageNo}),key);
    stats.brands++;stats.examined+=body.data?.length||0;
    const selected=catalogOpportunities(body,b);
    stats.candidates+=selected.length;
-   candidates.push(...selected.slice(0,Math.max(2,Math.ceil(limit/3))));
+   candidates.push(...selected.filter(p=>!excluded.has(p.url)).slice(0,Math.max(6,limit*2)));
   }catch{stats.errors++;}
  }
  for(const p of candidates){
   if(ads.length>=limit)break;
   const expiry=iso(now.getTime()+2*3600000),terms='Preço e disponibilidade informados pela API oficial da Lomadee; condições podem mudar.';
   const link=deepLink(channel,p.url,p.merchant);if(!link)continue;
-  const ad=makeAd({...p,expiry,terms,link},groups,now);if(ad){ads.push(ad);stats.links++;}
+  const ad=makeAd({...p,expiry,terms,link},groups,now);if(ad){const destinations=ad.groups.filter(g=>(remaining[g]??3)>0);if(!destinations.length)continue;ad.groups=destinations;for(const g of destinations)remaining[g]=(remaining[g]??3)-1;ads.push(ad);stats.links++;}
  }
  return {ads,stats};
 }
