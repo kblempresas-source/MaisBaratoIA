@@ -1,5 +1,9 @@
 # Estado atual
 
+## Consulta ampliada Lomadee — 17/12/2026 11:14 MS
+Workflow 50085359699 concluído com sucesso: 12/12 marcas piloto verificadas no canal, 12 consultas individuais HTTP 200, primeira página de até 50 produtos por marca, 300 produtos e 586 opções examinadas. Nenhuma opção trouxe categoria registrada. Seis marcas retornaram 50 produtos cada (Sofá na Caixa, UP Kids, Brinox, Toymania, Candide, Lojão dos Esportes); seis retornaram zero nesta consulta (Kidy Calçados, Sawary, Coza, Mobly, Pneunet, Casa do Fitness). Não extrapolar para todo catálogo. Zero ofertas aprovadas, nenhum link gerado, nenhuma publicação ou importação. Conforme decisão do titular, não inferir categoria ausente. CI 50084963566 aprovado para normalização por unidade explícita. Release 0.25.0 commit d789f70791ff92e8416da052b6a2bbd9dc3ffd39, deploy 50085638309 a confirmar. Próximo: ampliar amostragem a outras marcas complementares ou solicitar ao provedor preenchimento de categorias; não relaxar regra sem decisão expressa. Nenhuma mudança nas flags comerciais.
+
+
 ## 0.25.0 — normalização monetária explícita
 Publicação solicitada: unidade por organização e descarte de categoria vazia. CI 50084963566 aprovado. Consulta real independente 50085359699 percorre 12 marcas piloto; não repetir probe do catálogo no deploy para respeitar limite de 10 requisições/minuto. Sem ativar coleta/IA/links/envio, sem alterar dados e convites. Deploy a conferir.
 
