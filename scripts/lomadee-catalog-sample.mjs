@@ -29,21 +29,17 @@ for(let page=1;page<=8;page++){
 }
 const brands=names.flatMap(name=>selected.get(name)?.size===1?[{name,id:[...selected.get(name)][0]}]:[]);
 console.log('Marcas do piloto com correspondência única e link disponível: '+brands.length+'/'+names.length);
-let total=0,normalized=0,gtin=0,unknown=0,discount=0,urls=0;
-for(let i=0;i<brands.length;i+=3){
- const group=brands.slice(i,i+3),ids=new Set(group.map(b=>b.id));
- const body=await get('/affiliate/products',{organizationIds:[...ids].join(','),limit:15,isAvailable:true});
- if(!body){console.log('Amostra indisponível para '+group.map(b=>b.name).join(', '));continue;}
- const outside=body.data.filter(p=>!ids.has(p.organizationId)).length;
- if(outside)throw Error('Filtro de organização divergente');
- for(const b of group){
-  const data=body.data.filter(p=>p.organizationId===b.id),rows=normalizeLomadee({data}),valid=rows.filter(r=>r.external_id.startsWith(b.id+':'));
-  const variations=data.flatMap(p=>Array.isArray(p.options)?p.options:[]);
-  const lower=variations.filter(o=>o.available===true&&o.pricing?.length===1&&Number.isSafeInteger(o.pricing[0].price)&&Number.isSafeInteger(o.pricing[0].listPrice)&&o.pricing[0].price>0&&o.pricing[0].listPrice>o.pricing[0].price).length;
-  const hasUrl=data.filter(p=>typeof p.url==='string'&&/^https:\/\//.test(p.url)).length;
-  total+=data.length;normalized+=valid.length;gtin+=valid.filter(r=>r.gtin).length;unknown+=valid.filter(r=>r.shipping_cents===null).length;discount+=lower;urls+=hasUrl;
-  console.log('AMOSTRA '+JSON.stringify({marca:b.name,produtos:data.length,variantesNormalizadas:valid.length,gtin:valid.filter(r=>r.gtin).length,variantesComPrecoReferenciaSuperior:lower,produtosComUrl:hasUrl}));
- }
+// Diagnose only field shape, not product content. At most six product requests.
+const pilot=['UP Kids','Brinox','Candide','Lojão dos Esportes','Kidy Calçados','Pneunet'];
+for(const b of brands.filter(b=>pilot.includes(b.name))){
+ const body=await get('/affiliate/products',{organizationIds:b.id,limit:5,isAvailable:true});
+ if(!body){console.log('SEM_AMOSTRA '+b.name);continue;}
+ if(body.data.some(p=>p.organizationId!==b.id))throw Error('Filtro de organização divergente');
+ const opts=body.data.flatMap(p=>Array.isArray(p.options)?p.options:[]);
+ const types=xs=>[...new Set(xs.map(x=>x===null?'null':Array.isArray(x)?'array':typeof x))];
+ const cat=opts.flatMap(o=>Array.isArray(o.categories)?o.categories:[]);
+ const catKeys=[...new Set(cat.filter(c=>c&&typeof c==='object').flatMap(c=>Object.keys(c)))].filter(k=>/^[A-Za-z_]{1,40}$/.test(k));
+ const prices=opts.flatMap(o=>Array.isArray(o.pricing)?o.pricing:[]);
+ const info={marca:b.name,produtos:body.data.length,options:opts.length,availableProducts:body.data.filter(p=>p.available===true).length,availableOptions:opts.filter(o=>o.available===true).length,productIdTypes:types(body.data.map(p=>p.id)),optionIdTypes:types(opts.map(o=>o.id)),sellerTypes:types(opts.map(o=>o.seller)),categoryTypes:types(cat),categoryKeys:catKeys,categoryArrays:opts.filter(o=>Array.isArray(o.categories)).length,categoryStringCount:cat.filter(c=>typeof c==='string').length,categoryExamples:[...new Set(cat.filter(c=>typeof c==='string').map(c=>c.replace(/[\r\n\x00-\x1f]/g,' ').slice(0,80)))].slice(0,6),pricingLengths:[...new Set(opts.map(o=>Array.isArray(o.pricing)?o.pricing.length:-1))],priceTypes:types(prices.map(p=>p.price)),pricePositive:prices.filter(p=>Number.isSafeInteger(p.price)&&p.price>0).length,referencePriceTypes:types(prices.map(p=>p.listPrice)),eanTypes:types(opts.map(o=>o.ean)),normalized:normalizeLomadee(body).length};
+ console.log('FORMATO '+JSON.stringify(info));
 }
-console.log('RESUMO '+JSON.stringify({marcas:brands.length,produtos:total,variantesNormalizadas:normalized,gtin,freteDesconhecido:unknown,variantesComPrecoReferenciaSuperior:discount,produtosComUrl:urls}));
-if(!brands.length||!total)process.exitCode=1;

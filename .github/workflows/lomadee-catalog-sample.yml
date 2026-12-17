@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Amostra real por organização sem persistência ou geração de links
+      - name: Diagnosticar formato de variantes e categorias por marca
         env:
           LOMADEE_API_KEY: ${{ secrets.LOMADEE_API_KEY }}
         run: node scripts/lomadee-catalog-sample.mjs
