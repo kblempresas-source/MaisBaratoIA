@@ -24,7 +24,15 @@ jobs:
             const location=r.headers.get('location');
             let sameStore=false;
             if(location){const u=new URL(location,magaluStore);sameStore=u.origin===new URL(magaluStore).origin&&u.pathname.startsWith(new URL(magaluStore).pathname);}
-            await r.body?.cancel();
-            console.log('VITRINE '+JSON.stringify({http:r.status,redirect:!!location,sameStore,accessConfirmed:r.ok}));
+            let html='';
+            if(r.ok&&r.headers.get('content-type')?.includes('text/html')){
+              const reader=r.body.getReader();let n=0;const decoder=new TextDecoder();
+              try{while(true){const {value,done}=await reader.read();if(done)break;n+=value.length;if(n>2000000){await reader.cancel();break;}html+=decoder.decode(value,{stream:true});}}finally{reader.releaseLock();}
+            }else await r.body?.cancel();
+            const slug=new URL(magaluStore).pathname;
+            const refs=[...html.matchAll(/href=["']([^"']+)["']/gi)].map(m=>m[1].replaceAll('&amp;','&'));
+            const products=new Set();
+            for(const ref of refs){try{const u=new URL(ref,magaluStore);if(u.origin===new URL(magaluStore).origin&&u.pathname.startsWith(slug)&&/\/p\/[a-z0-9]+(?:\/|$)/i.test(u.pathname)&&!u.username&&!u.password&&!u.port)products.add(u.origin+u.pathname);}catch{}}
+            console.log('VITRINE '+JSON.stringify({http:r.status,redirect:!!location,sameStore,accessConfirmed:r.ok,storeProductLinks:products.size,explicitChallenge:/<title>[^<]*(?:access denied|just a moment|attention required|captcha)/i.test(html),storePathPresent:html.includes(slug)}));
           } catch(e){console.log('VITRINE '+JSON.stringify({accessConfirmed:false,error:e.name}));}
           JS
