@@ -66,7 +66,7 @@ export function magaluBatchAds(body,rows,account,groups,remaining,now=new Date()
  return {ads,stats};
 }
 export async function huntMagalu({env,groups,remaining={},now=new Date(),fetcher=fetch,isExcluded=async()=>false,reserve=async()=>true,limit=6}){
- const feed=magaluFeedUrl(env),research=env.MAGALU_RESEARCH_ENABLED==='true';
+ const feed=magaluFeedUrl(env),research=env.MAGALU_RESEARCH_ENABLED==='true'||env.MAGALU_RESEARCH_ENABLED===true;
  if(!feed&&!research)return {ads:[],stats:{state:'source_missing'}};
  const input=feed?normalizeMagaluFeed(await json(fetcher,feed),now):normalizeMagaluResearch(await json(fetcher,researchUrl+'?slot='+Math.floor(now.getTime()/300000)),now);
  const selected=[];
