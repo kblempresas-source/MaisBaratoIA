@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Garimpar até seis anúncios sem intervenção
+      - name: Garimpar até seis anúncios com preços do catálogo e seleção oficial
         run: |
           node --input-type=module <<'JS'
           import {huntLomadee} from './src/auto-hunt.js';
