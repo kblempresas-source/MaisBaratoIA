@@ -1,3 +1,4 @@
+import {magaluLinkForObservation} from './magalu.js';
 import {providerKeys,textField,integer,inWindow} from './domain.js';
 import {lomadeeOrganizations,requireLomadeeOrganization,directBrand,lomadeePriceUnits,lomadeePriceCents} from './lomadee-scope.js';
 import {observationInput} from './intelligence.js';
@@ -91,9 +92,10 @@ export function verifiedHostUrl(raw,hosts){
  if(typeof raw!=='string'||raw.length>1200)return null;
  try{const u=new URL(raw);const allowed=hosts.split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);if(u.protocol!=='https:'||u.username||u.password||u.port||!allowed.includes(u.hostname.toLowerCase()))return null;return u.href;}catch{return null;}
 }
-export async function saveAffiliateLink(db,oid,url,source,actor,now=new Date(),env={}){
+export async function saveAffiliateLink(db,oid,url,source,actor,now=new Date(),env={},destination=null){
  const o=await first(db,"SELECT l.provider,l.external_id,l.merchant,o.evidence_kind FROM price_observations o JOIN listings l ON l.id=o.listing_id WHERE o.id=?",oid);
  if(!o||o.evidence_kind!=='manual_authorized')throw Error('Observação inválida');
+ if(o.provider==='magalu'&&!magaluLinkForObservation(url,destination,o.external_id))throw Error('Confirme link da loja ou OneLink e destino do produto');
  if(o.provider==='lomadee')requireLomadeeOrganization(env,o.external_id,o.merchant);
  const p=await first(db,'SELECT * FROM provider_policies WHERE provider=?',o.provider);
  const href=verifiedHostUrl(url,p?.affiliate_hosts??'');
