@@ -1,0 +1,48 @@
+name: Implantação inicial MaisBarato IA
+on:
+  push:
+    branches: ['feat/bloco-a-fundacao']
+    paths: ['.github/workflows/deploy-initial.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: maisbarato-ia-production
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/feat/bloco-a-fundacao'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      MB_D1_ID: ${{ secrets.MB_D1_ID }}
+      ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+      WRANGLER_SEND_METRICS: 'false'
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Conferir configurações e destino
+        run: node scripts/deploy-preflight.mjs
+      - name: Gerar configuração do Worker
+        run: npm run config:production
+      - name: Aplicar migrações
+        run: npm run db:production
+      - name: Publicar Worker com senha protegida
+        shell: bash
+        run: |
+          umask 077
+          file="$(mktemp)"
+          trap 'rm -f "$file"' EXIT
+          export MB_SECRET_FILE="$file"
+          node -e 'require("fs").writeFileSync(process.env.MB_SECRET_FILE, JSON.stringify({ADMIN_PASSWORD:process.env.ADMIN_PASSWORD}), {mode:0o600})'
+          npm run deploy:production -- --secrets-file "$file"
+      - name: Conferir site e acesso
+        run: node scripts/deploy-smoke.mjs
+      - name: Limpar configuração temporária
+        if: always()
+        run: rm -f wrangler.production.jsonc

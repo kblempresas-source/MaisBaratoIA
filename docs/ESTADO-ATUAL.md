@@ -1,7 +1,7 @@
 # Estado atual — 16/12/2026
 
-## Checkpoint vigente — 0.19.0
-Configuração pública editável pelo painel, migration 0015, defaults de implantação e scripts. CI 0.18.0 foundation e Windows aprovados; runtime login funcionou, falha de charset do HTML fictício no smoke corrigida. CI 0.19.0 a conferir. Nenhum deploy remoto. Próxima etapa: configuração Cloudflare e primeiro provedor elegível, transporte real ainda não implementado.
+## Checkpoint vigente — 0.19.0 (17/12/2026)
+Configuração pública editável pelo painel, migration 0015, defaults de implantação e scripts. CI 0.18.0 foundation e Windows aprovados; runtime login funcionou, falha de charset do HTML fictício no smoke corrigida. CI 0.19.0 aprovado integralmente: https://github.com/kblempresas-source/MaisBaratoIA/actions/runs/49840370535 . Titular confirmou cadastro dos quatro secrets Cloudflare/GitHub. Workflow de implantação inicial criado para o Worker único e D1 informado, com verificação de destino, migrations, senha enviada como secret e smoke remoto. Resultado remoto ainda a confirmar no Actions. Não ativa comercial, cron ou landing pública automaticamente. Transporte real ainda não implementado.
 
 ## Checkpoint anterior — 0.18.0
 Login simples padrão, sem Access/MFA obrigatório, conforme decisão do titular. Migration 0014, sessão sete dias e logout. CI 0.17.0 foundation/Windows aprovados; browser falhou após redirect externo, ajuste do teste para interceptar o 303 local sem rede externa. CI 0.18.0 a verificar. Nenhum deploy. Priorizar piloto e configuração, não auditorias repetitivas.
