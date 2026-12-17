@@ -120,6 +120,13 @@ export const communityArt=Object.freeze({
     "alt": "Caixa de presente turquesa",
     "position": "center"
   },
+  "religioso": {
+    "id": 4330070,
+    "source": "https://www.pexels.com/photo/a-bible-with-wooden-cross-4330070/",
+    "color": "#e5c58e",
+    "alt": "Bíblia aberta e cruz de madeira",
+    "position": "center 48%"
+  },
   "ofertas-relampago": {
     "id": 7224866,
     "source": "https://www.pexels.com/photo/close-up-photo-of-hourglass-7224866/",
