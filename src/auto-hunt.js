@@ -87,7 +87,7 @@ export function makeAd(p,groups,now){
 // Official campaign spreadsheet + official live catalog + official link generator.
 // No scraping, raw catalog retention, LLM, manual copying or message transport.
 export async function huntLomadee({key,brands,groups,limit=6,fetcher=fetch,pause=sleep,reserve=async()=>true,now=new Date()}){
- const ads=[],stats={campaigns:0,rows:0,matched:0,links:0,errors:0,blocked:0};
+ const ads=[],campaignAds=[],stats={campaigns:0,rows:0,matched:0,links:0,errors:0,blocked:0,campaignLinks:0,productsExamined:0,identityMatches:0};
  const channel=brands[0]?.channel_id;
  if(!key||!validId(channel)||brands.some(b=>b.channel_id!==channel))throw Error('Canal não confirmado');
  const ch=await json(fetcher,url('/affiliate/channels'),key);
@@ -100,10 +100,21 @@ export async function huntLomadee({key,brands,groups,limit=6,fetcher=fetch,pause
    const brand=(await json(fetcher,url('/affiliate/brands/'+org),key)).data;
    if(!complementaryBrand(brand)||brand.id!==org||!channelMatch(brand,channel).some(x=>Array.isArray(x.shortUrls)&&x.shortUrls.length&&!String(x.message??'').trim())){stats.blocked++;continue;}
    const list=await json(fetcher,url('/affiliate/campaigns',{organizationId:org,status:'onTime',types:'Offer',limit:10}),key);
-   for(const c of (list.data||[]).filter(x=>live(x,org,now)&&x.offerType==='Spreadsheet')){
+   for(const c of (list.data||[]).filter(x=>live(x,org,now))){
     if(ads.length>=limit||requests>=8)break;
     const detail=(await json(fetcher,url('/affiliate/campaigns/'+c.id),key)).data;
-    if(!live(detail,org,now)||detail.id!==c.id||detail.offerType!=='Spreadsheet')continue;
+    if(detail.id!==c.id||detail.organizationId!==org||detail.status!=='onTime'||!live({...detail,period:detail.period??c.period},org,now))continue;
+    if(detail.offerType==='Url'&&c.offerType==='Url'){
+      const link=ownLomadeeLink(detail.channels,channel),dest=publicProduct(detail.url,hosts[b.name]);
+      const title=clean(detail.name);const expiry=iso(Math.min(Date.parse(c.period.endAt),Date.parse(detail.period?.endAt??c.period.endAt),now.getTime()+2*3600000));
+      if(link&&dest&&title&&/\b(?:off|desconto|oferta|promoção)\b/i.test(title)){
+       const groupSlug=b.name==='Candide'||b.name==='Toymania'?'mundo-infantil':b.name==='Brinox'?'casa-utilidades':null;
+       const g=groups.find(g=>g.slug===groupSlug&&g.status==='active'&&g.invite_verified===1&&g.admins_confirmed===1&&(!g.provider_filter||g.provider_filter.split(',').map(x=>x.trim()).includes('lomadee'))&&!g.requires_history&&!g.requires_coupon&&!g.requires_expiry&&g.min_price_cents==null&&g.max_price_cents==null);
+       if(g){campaignAds.push({title,merchant:b.name,provider:'lomadee',link,url:dest,groups:[g.slug],expiry,checkedAt:now.toISOString(),draft:[title,'Campanha oficial '+b.name+'.','Descontos e produtos participantes variam. Consulte condições e disponibilidade na loja.','Frete calculado pela loja conforme seu CEP.','Publicidade · Link de afiliado.',link].join('\n')});stats.campaignLinks++;}
+      }
+      continue;
+    }
+    if(detail.offerType!=='Spreadsheet')continue;
     const u=new URL(detail.url);
     if(u.protocol!=='https:'||u.hostname!=='cdn.lomadee.com.br'||u.username||u.password||u.port||u.search||u.hash||!u.pathname.endsWith('.csv'))continue;
     const rows=parseOfferCsv(await limited(await fetcher(u.href,{redirect:'error',signal:AbortSignal.timeout(15000)}),256000),b.name);
@@ -111,8 +122,16 @@ export async function huntLomadee({key,brands,groups,limit=6,fetcher=fetch,pause
     for(const row of rows){
      if(ads.length>=limit||requests>=8)break;
      if(requests)await pause(6500);requests++;
-     const found=await json(fetcher,url('/affiliate/products',{organizationIds:org,search:row.name.replace(/^Brinox\s*-\s*/i,'').slice(0,95),isAvailable:'true',limit:50}),key);
-     const p=matchOffer(row,found,b.name,org,b.sample_unit);
+     const query=norm(row.name.replace(/^Brinox\s*-\s*/i,'')).split(' ').slice(0,5).join(' ');
+     const found=await json(fetcher,url('/affiliate/products',{organizationIds:org,search:query,isAvailable:'true',limit:100}),key);
+     stats.productsExamined+=found.data?.length||0;stats.identityMatches+=(found.data||[]).filter(p=>publicProduct(p.url,hosts[b.name])===row.url).length;
+     let p=matchOffer(row,found,b.name,org,b.sample_unit);
+     if(!p&&requests<8){await pause(6500);requests++;
+       const terms=norm(row.name).split(' ').filter(w=>w.length>3&&!['brinox','panela','panelas','antiaderente','ceramic','life'].includes(w)).slice(-3).join(' ');
+       const more=await json(fetcher,url('/affiliate/products',{organizationIds:org,search:terms||query,isAvailable:'true',limit:100}),key);
+       stats.productsExamined+=more.data?.length||0;stats.identityMatches+=(more.data||[]).filter(p=>publicProduct(p.url,hosts[b.name])===row.url).length;
+       p=matchOffer(row,more,b.name,org,b.sample_unit);
+     }
      if(!p)continue;stats.matched++;
      const expiry=iso(Math.min(Date.parse(detail.period.endAt),Date.parse(c.period.endAt),now.getTime()+2*3600000));
      const candidate={...p,expiry,terms:'Produto selecionado na campanha '+b.name+'; preço e referência informados pelo catálogo oficial. Disponibilidade conforme catálogo, sujeita a alteração.',link:'https://lmdee.link/preview'};
@@ -127,5 +146,5 @@ export async function huntLomadee({key,brands,groups,limit=6,fetcher=fetch,pause
    }
   }catch{stats.errors++;}
  }
- return {ads,stats};
+ return {ads,campaignAds,stats};
 }
