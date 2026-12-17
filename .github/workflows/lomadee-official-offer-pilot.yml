@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   verify:
-    if: github.run_attempt == 1
+    if: ${{ false }} # Piloto 50126140074 não retornou link inequívoco; não repetir POST.
     runs-on: ubuntu-latest
     timeout-minutes: 2
     env:
