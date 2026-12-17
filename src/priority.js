@@ -34,5 +34,5 @@ export async function commercialRanking(db,now=new Date()){
   return {...row,commercial:{gross_cents:gross,terms:term??null,demand_matches:matches,ready:row.analysis.eligible&&row.groups.length>0}};
  });
  // Commercial estimates never change the editorial quality score or override group eligibility.
- return enriched.sort((a,b)=>Number(b.commercial.ready)-Number(a.commercial.ready)||b.analysis.score-a.analysis.score||b.analysis.confidence-a.analysis.confidence||b.commercial.demand_matches-a.commercial.demand_matches||(b.commercial.gross_cents??-1)-(a.commercial.gross_cents??-1)||a.o.id.localeCompare(b.o.id));
+ return enriched.sort((a,b)=>Number(b.commercial.ready)-Number(a.commercial.ready)||(b.analysis.economics?.best?.saving_pct??0)-(a.analysis.economics?.best?.saving_pct??0)||(b.analysis.economics?.best?.saving_cents??0)-(a.analysis.economics?.best?.saving_cents??0)||b.analysis.score-a.analysis.score||b.analysis.confidence-a.analysis.confidence||b.commercial.demand_matches-a.commercial.demand_matches||(b.commercial.gross_cents??-1)-(a.commercial.gross_cents??-1)||a.o.id.localeCompare(b.o.id));
 }
