@@ -15,16 +15,19 @@ export function catalogSignal(o){
  if(!validCents(reference)||!validCents(price)||reference<=price)return null;
  return {reference_cents:reference,saving_cents:reference-price,saving_pct:Math.floor((reference-price)/reference*1000)/10};
 }
-export function evaluateEconomics(o,history,comparison,verified,now=new Date()){
+export function evaluateEconomics(o,history,comparison,verified,now=new Date(),external=[]){
  const price=o.price_cents;
  const candidates=[];
- const alternatives=(comparison?.offers||[]).filter(x=>x.id!==o.id&&validCents(x.price_cents)).sort((a,b)=>a.price_cents-b.price_cents);
+ const alternatives=[...(comparison?.offers||[]).filter(x=>x.id!==o.id),...external.filter(x=>Date.parse(x.checked_at)<=now.getTime()&&Date.parse(x.valid_until)>now.getTime()).map(x=>({...x,external:true}))].filter(x=>validCents(x.price_cents));
+ const verifiedCurrent=verified&&verified.observation_id===o.id&&verified.effective_cents===price&&Date.parse(verified.verified_at)<=now.getTime()&&Date.parse(verified.valid_until)>now.getTime();
+ if(verifiedCurrent&&verified.kind==='comparison')alternatives.push({price_cents:verified.reference_cents,external:true});
+ alternatives.sort((a,b)=>a.price_cents-b.price_cents);
  // An identified cheaper equivalent defeats a claimed best opportunity, even with other evidence.
  if(alternatives.some(x=>x.price_cents<price))return {best:null,reason:'cheaper_equivalent'};
- const compare=alternatives[0]&&saving('comparison',alternatives[0].price_cents,price,'segunda melhor opção comparável encontrada');
+ const compare=alternatives[0]&&saving('comparison',alternatives[0].price_cents,price,alternatives[0].external?'menor referência externa conferida':'segunda melhor opção comparável encontrada');
  if(compare)candidates.push(compare);
  if(history?.positive){const h=saving('history',Math.round(history.median_cents),price,history.days+' dias observados');if(h)candidates.push(h);}
- if(verified&&verified.observation_id===o.id&&verified.effective_cents===price&&Date.parse(verified.verified_at)<=now.getTime()&&Date.parse(verified.valid_until)>now.getTime()&&(verified.kind!=='coupon'||o.coupon)){
+ if(verifiedCurrent&&verified.kind!=='comparison'&&(verified.kind!=='coupon'||o.coupon)){
   const item=saving(verified.kind,verified.reference_cents,price,verified.conditions);if(item)candidates.push(item);
  }
  candidates.sort((a,b)=>b.saving_pct-a.saving_pct||b.saving_cents-a.saving_cents);
