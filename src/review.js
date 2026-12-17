@@ -8,7 +8,7 @@ import {page} from './views.js';
 const first=(db,s,...p)=>db.prepare(s).bind(...p).first();
 const all=async(db,s,...p)=>(await db.prepare(s).bind(...p).all()).results;
 export async function reviewData(db,oid,now=new Date()){
- const row=(await radar(db,now)).find(x=>x.o.id===oid);if(!row)return null;
+ const row=(await radar(db,now,oid)).find(x=>x.o.id===oid);if(!row)return null;
  const [link,policy,reviews,groups]=await Promise.all([first(db,'SELECT * FROM affiliate_links WHERE observation_id=?',oid),first(db,'SELECT * FROM provider_policies WHERE provider=?',row.o.provider),all(db,'SELECT * FROM editorial_reviews WHERE observation_id=?',oid),all(db,"SELECT slug,name FROM communities WHERE status IN('active','draft') ORDER BY sort_order,slug")]);
  const href=link&&policy?.links&&policy?.channel_allowed&&policy?.verified_at?verifiedHostUrl(link.url,policy.affiliate_hosts):null;
  const comparison=await comparisonFor(db,row.o,now);
