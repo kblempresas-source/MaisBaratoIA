@@ -1,0 +1,61 @@
+name: Diagnóstico comercial Magalu e Lomadee
+on:
+  push:
+    branches: ['feat/bloco-a-fundacao']
+    paths: ['.github/workflows/supplier-campaign-check.yml']
+permissions:
+  contents: read
+jobs:
+  lomadee:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      LOMADEE_API_KEY: ${{ secrets.LOMADEE_API_KEY }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      MB_D1_ID: ${{ secrets.MB_D1_ID }}
+    steps:
+      - name: Consultar campanhas das marcas vinculadas, somente leitura
+        run: |
+          node --input-type=module <<'JS'
+          const e=process.env;
+          if(!e.LOMADEE_API_KEY||!e.CLOUDFLARE_API_TOKEN||!e.MB_D1_ID)throw Error('Configuração ausente');
+          const root='https://api.cloudflare.com/client/v4/accounts/'+e.CLOUDFLARE_ACCOUNT_ID+'/d1/database/'+e.MB_D1_ID;
+          const h={authorization:'Bearer '+e.CLOUDFLARE_API_TOKEN,'content-type':'application/json'};
+          async function get(url,opts){const r=await fetch(url,{...opts,redirect:'error',signal:AbortSignal.timeout(20000)});const d=await r.json().catch(()=>null);return {http:r.status,ok:r.ok,d};}
+          const db=await get(root,{headers:h});if(!db.ok||db.d?.result?.name!=='maisbarato-ia-db')throw Error('Banco divergente');
+          const q=await get(root+'/query',{method:'POST',headers:h,body:JSON.stringify({sql:"SELECT name,organization_id,channel_id FROM lomadee_brands WHERE channel_matched=1"})});
+          const rows=q.d?.result?.[0]?.results;
+          if(!q.ok||rows?.length!==12||new Set(rows.map(r=>r.channel_id)).size!==1||rows.some(r=>!r.organization_id||!r.channel_id))throw Error('Cadastro divergente');
+          const channel=rows[0].channel_id,orgs=new Map(rows.map(r=>[r.organization_id,r.name]));
+          const u=new URL('https://api.lomadee.com.br/affiliate/campaigns');
+          u.searchParams.set('organizationIds',[...orgs.keys()].join(','));
+          u.searchParams.set('status','onTime');u.searchParams.set('types','Offer,GenericCoupon,PersonalCoupon');u.searchParams.set('limit','20');u.searchParams.set('page','1');
+          const res=await get(u,{headers:{'x-api-key':e.LOMADEE_API_KEY,accept:'application/json'}});
+          const data=res.d?.data;
+          console.log('CAMPANHAS_HTTP '+JSON.stringify({http:res.http,array:Array.isArray(data),total:res.d?.meta?.total??null}));
+          if(!res.ok||!Array.isArray(data))process.exit(0);
+          const now=Date.now(),counts={received:data.length,matched:0,active:0,offer:0,coupon:0,channelLink:0,spreadsheet:0};
+          const fields=new Set(),byBrand={};
+          for(const c of data){if(!orgs.has(c.organizationId))continue;counts.matched++;if(c.status!=='onTime'||!Number.isFinite(Date.parse(c.period?.startAt))||!Number.isFinite(Date.parse(c.period?.endAt))||Date.parse(c.period.startAt)>now||Date.parse(c.period.endAt)<=now)continue;
+           counts.active++;for(const k of Object.keys(c))fields.add(k);
+           const b=orgs.get(c.organizationId);byBrand[b]=(byBrand[b]||0)+1;
+           if(c.type==='Offer')counts.offer++;if(['PersonalCoupon','GenericCoupon'].includes(c.type))counts.coupon++;
+           if(c.offerType==='Spreadsheet')counts.spreadsheet++;
+           if(c.channels?.some(x=>x.availableChannel?.id===channel&&Array.isArray(x.shortUrls)&&x.shortUrls.length))counts.channelLink++;
+          }
+          console.log('CAMPANHAS_RESULTADO '+JSON.stringify({...counts,byBrand,fields:[...fields]}));
+          JS
+  magalu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Conferir disponibilidade da fonte pública oficial
+        run: |
+          node --input-type=module <<'JS'
+          const r=await fetch('https://t.me/s/parceiromagaludivulgador',{redirect:'error',signal:AbortSignal.timeout(20000)});
+          const html=await r.text();
+          const dates=[...html.matchAll(/<time\b[^>]*datetime="([^"]+)"/g)].map(x=>Date.parse(x[1])).filter(Number.isFinite);
+          const now=Date.now(),fresh=dates.filter(t=>t<=now&&t>now-12*3600000);
+          console.log('MAGALU_FONTE '+JSON.stringify({http:r.status,official:html.includes('parceiromagaludivulgador'),timestamps:dates.length,freshPosts:fresh.length,hasCodes:/C[oó]digo/i.test(html),hasPrices:/R\$\s*[\d.,]+/.test(html)}));
+          JS
