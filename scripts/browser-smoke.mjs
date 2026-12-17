@@ -21,6 +21,11 @@ export async function browserSmoke(origin,authenticated){
     assert.ok(size.scroll<=size.width+1,path+' overflow '+JSON.stringify(size));
    };
    await check('/');
+   assert.ok(await page.locator('.offer-card').isVisible());
+   assert.ok(await page.getByText('Oferta fictícia para ilustrar a experiência.',{exact:false}).isVisible());
+   const layout=await page.evaluate(()=>({copy:document.querySelector('.tech-copy').getBoundingClientRect().toJSON(),offer:document.querySelector('.offer-scene').getBoundingClientRect().toJSON()}));
+   if(width===1440)assert.ok(layout.offer.left>=layout.copy.right-2);else if(width===360)assert.ok(layout.offer.top>=layout.copy.bottom-2);
+   await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await page.locator('.offer-float').evaluate(el=>getComputedStyle(el).animationName),'none');
    if(authenticated){
     await check('/admin/login');await page.locator('[name=password]').fill('fixture-password-only');await page.getByRole('button',{name:'Entrar',exact:true}).click();await page.waitForURL(origin+'/admin');
     for(const path of ['/admin','/admin/radar','/admin/commercial','/admin/setup','/admin/devices','/admin/integrations','/admin/pipeline','/admin/lomadee','/admin/queue'])await check(path);

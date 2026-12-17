@@ -31,3 +31,6 @@ O titular solicitou login básico, sem etapas extras de segurança. Login padrã
 
 ## Operação rápida — 0.19.0
 Login único admin/senha, Access e MFA não obrigatórios. Configuração de produção padrão Worker maisbarato-ia, D1 maisbarato-ia-db e rate namespace 18374029 (alterável caso conflite). Gerador exige somente MB_D1_ID real quando nomes padrão são usados. Após acesso Cloudflare autorizado: criar D1, gerar config, aplicar migrations com npm run db:production, publicar com npm run deploy:production, definir ADMIN_PASSWORD como secret. Não executar remotamente sem autorização. /admin/setup centraliza endereço público, responsável, contato de privacidade e abertura/pausa da landing em D1, sem redeploy. Ativação exige pelo menos uma comunidade confirmada; integrações externas e transporte continuam independentes, não habilitados. Domínio posterior: vincular ao mesmo Worker e atualizar endereço público pelo painel. Não criar homologação nem novas auditorias extensas como condição do piloto. Verificação essencial automatizada permanece.
+
+## Landing 0.20.0
+Visual tecnológico escuro exclusivo da página pública, vitrine 3D em SVG/CSS e exemplo fictício explícito; animações respeitam redução de movimento. Grupos reais continuam controlados pelo painel. Nenhuma oferta ou envio real é inferido. Atualizações do Worker reutilizam D1 e secrets.

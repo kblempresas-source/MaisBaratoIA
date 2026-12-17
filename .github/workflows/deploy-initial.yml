@@ -1,4 +1,4 @@
-name: Implantação inicial MaisBarato IA
+name: Publicação MaisBarato IA
 on:
   push:
     branches: ['feat/bloco-a-fundacao']
@@ -21,26 +21,22 @@ jobs:
       ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
       WRANGLER_SEND_METRICS: 'false'
       CI: 'true'
+      MB_UPDATE_EXISTING: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Testes essenciais
+        run: npm run check && npm test
       - name: Conferir configurações e destino
         run: node scripts/deploy-preflight.mjs
       - name: Gerar configuração do Worker
         run: npm run config:production
       - name: Aplicar migrações
         run: npm run db:production
-      - name: Publicar Worker com senha protegida
-        shell: bash
-        run: |
-          umask 077
-          file="$(mktemp)"
-          trap 'rm -f "$file"' EXIT
-          export MB_SECRET_FILE="$file"
-          node -e 'require("fs").writeFileSync(process.env.MB_SECRET_FILE, JSON.stringify({ADMIN_PASSWORD:process.env.ADMIN_PASSWORD}), {mode:0o600})'
-          npm run deploy:production -- --secrets-file "$file"
+      - name: Atualizar Worker preservando configurações e secrets
+        run: npm run deploy:production -- --keep-vars
       - name: Conferir site e acesso
         run: node scripts/deploy-smoke.mjs
       - name: Limpar configuração temporária

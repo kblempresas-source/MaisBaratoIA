@@ -1,4 +1,8 @@
-# Estado atual — 16/12/2026
+# Estado atual
+
+## 0.20.0 — landing tecnológica (17/12/2026)
+Hero em duas colunas com vitrine 3D ilustrativa de fone, animações CSS, identidade escura/verde, agentes de IA, comunidades, fluxo e CTA. Oferta fictícia claramente identificada, sem link de compra, não representa promoção real. Mobile responsivo e reduced-motion. Painel administrativo, D1, convites, campanhas e lógica comercial preservados. Workflow de atualização mantém variáveis e secrets existentes; não cria novo ambiente. CI/deploy a conferir.
+
 
 ## Produção inicial — 17/12/2026, 07:14 MS
 Worker maisbarato-ia publicado em https://maisbarato-ia.kbl-empresas.workers.dev (painel /admin). Código 0.19.0, SHA implantado ed79d8d465d2d19e5bd2ed78a77486270f7d7fa5, versão Cloudflare a312359e-7fdc-4cfa-8858-977d18795557. Run https://github.com/kblempresas-source/MaisBaratoIA/actions/runs/50039741410 concluído com sucesso: destino D1 conferido, 15 migrações, deploy com secret de senha e smoke real /health, landing, login, painel, configuração, logout e bloqueio de sessão encerrada aprovados. Usuário admin; senha definida pelo titular, nunca registrada em Git. Main não alterada; branch de trabalho publicada. Landing institucional disponível, comunidades públicas e integrações comerciais desativadas inicialmente; nenhum envio real. Próximo passo: titular acessar painel, cadastrar dados públicos e grupos próprios, configurar publicação; integrar provedores elegíveis e transporte permitido. Não provisionar outro Worker/D1, não reexecutar implantação inicial apenas para atualizar documentos. Custo real da conta não consultado.

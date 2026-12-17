@@ -290,3 +290,5 @@ test('configuração da landing sem redeploy: publicar, domínio, pausar e prote
  assert.equal((await f.post('/entrar/tecnologia',{})).status,404);
  assert.doesNotMatch(await(await f.call('/')).text(),/entrar\/tecnologia/);
 });
+
+test('landing tecnológica: vitrine ilustrativa, sem link falso, painel sem tema público',async()=>{const f=fixture(),r=await f.call('/'),s=await r.text();assert.match(s,/class="tech-landing"/);assert.match(s,/class="offer-scene"/);assert.match(s,/Oferta fictícia/);assert.match(s,/prefers-reduced-motion/);assert.doesNotMatch(await(await f.call('/admin',{},f.admin)).text(),/class="tech-landing"/);});
