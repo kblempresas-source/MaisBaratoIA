@@ -1,5 +1,9 @@
 # Provedores — configuração e limitações
 
+## Regra vigente — frete e identificação publicitária (17/12/2026)
+Titular determinou que frete depende do endereço/CEP do cliente. Comparação, histórico, pontuação, orçamento por grupo e seleção utilizam preço do produto sem frete; frete desconhecido não desqualifica por si só. Não prometer menor custo total entregue. Frete interno de referência não é valor público. Mensagens geradas usam 'Frete calculado pela loja conforme seu CEP.' e 'Publicidade · Link de afiliado.' no lugar da frase 'Podemos receber comissão pela compra.'. Revisão editorial exige avisos atuais; não remover ressalvas materiais. Comparação continua por equivalência verificada, condição, atualidade e estoque. Esta regra prevalece sobre menções anteriores a total com frete conhecido. Código aa9aa0f66f4abf322c0525e5e2140664e7847f3a, CI 50078431341; deploy comercial não realizado.
+
+
 ## Decisão: comparação na mensagem e produtos físicos Lomadee (17/12/2026)
 Titular deseja um único destaque por produto equivalente, com preços dos demais fornecedores comparáveis no texto. Comparação usa identidade manual ou GTIN válido informado na origem, mesma condição, dados recentes (até 6h), estoque e frete conhecido, sem mistura simulação/real. Até quatro alternativas distintas por loja, ordenadas por custo total, com indicação da selecionada e aviso de condições/CEP. Não apresentar descontos genéricos ou serviços da Lomadee como produtos; filtro conservador de título e categoria física, sem ingestão de campanhas genéricas, itens ambíguos descartados. Pipeline simulado agrupa candidatos equivalentes por grupo e prefere menor total entre elegíveis; fila simulada aplica cooldown também por identidade e revalida bloco de comparação. Ranking global ainda limitado ao radar de 50, envio real pendente. Filtro de organização permanece obrigatório. CI e deploy a conferir.
 
