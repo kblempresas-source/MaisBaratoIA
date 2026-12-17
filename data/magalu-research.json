@@ -1,3 +1,18 @@
 {
-  "items": []
+  "items": [
+    {
+      "code": "jkgf5dgab8",
+      "source_url": "https://www.magazineluiza.com.br/lavadora-de-roupas-electrolux-efficient-145-kg-branca-com-jet-clean-e-sistema-de-lavagem-inteligente-lee15/p/jkgf5dgab8/ed/lava/?seller_id=fastshop2",
+      "price_cents": 179190,
+      "reference_cents": 244900,
+      "seller_id": "fastshop2",
+      "seller_name": "Fast Shop",
+      "purchase_button_seen": true,
+      "page_indexed_today": true,
+      "coupon_required": false,
+      "condition": "new",
+      "payment_terms": "Pix",
+      "checked_at": "2026-12-17T19:36:29.000Z"
+    }
+  ]
 }
