@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Garimpar até seis anúncios com preços do catálogo e seleção oficial
+      - name: Garimpar anúncios individuais e campanhas oficiais
         run: |
           node --input-type=module <<'JS'
           import {huntLomadee} from './src/auto-hunt.js';
@@ -35,5 +35,6 @@ jobs:
           const result=await huntLomadee({key:e.LOMADEE_API_KEY,brands,groups,limit:6,reserve:async(provider,url,price)=>{const k=provider+url+price;if(reserved.has(k))return false;reserved.add(k);return true;}});
           console.log('GARIMPO '+JSON.stringify(result.stats));
           for(const x of result.ads)console.log('ANUNCIO_PRONTO '+JSON.stringify({title:x.title,price:x.price,reference:x.reference,merchant:x.merchant,link:x.link,groups:x.groups,draft:x.draft,expiry:x.expiry,source:x.url}));
-          if(!result.ads.length)throw Error('Nenhum anúncio válido; verificar contagem do garimpo');
+          for(const x of result.campaignAds)console.log('CAMPANHA_PRONTA '+JSON.stringify({title:x.title,merchant:x.merchant,link:x.link,groups:x.groups,draft:x.draft,expiry:x.expiry,source:x.url}));
+          if(!result.ads.length)throw Error('Nenhum anúncio individual válido; campanhas gerais são contabilizadas separadamente');
           JS
