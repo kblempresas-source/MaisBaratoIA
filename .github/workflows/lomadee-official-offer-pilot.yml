@@ -1,0 +1,45 @@
+name: Piloto campanha oficial Lomadee
+on:
+  push:
+    branches: ['feat/bloco-a-fundacao']
+    paths: ['.github/workflows/lomadee-official-offer-pilot.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    env:
+      LOMADEE_API_KEY: ${{ secrets.LOMADEE_API_KEY }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      MB_D1_ID: ${{ secrets.MB_D1_ID }}
+    steps:
+      - name: Gerar um link oficial de campanha vigente Candide
+        run: |
+          node --input-type=module <<'JS'
+          const e=process.env,root='https://api.cloudflare.com/client/v4/accounts/'+e.CLOUDFLARE_ACCOUNT_ID+'/d1/database/'+e.MB_D1_ID;
+          if(!e.LOMADEE_API_KEY||!e.CLOUDFLARE_API_TOKEN||!e.MB_D1_ID)throw Error('Configuração indisponível');
+          async function call(url,opts){const r=await fetch(url,{...opts,redirect:'error',signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('HTTP '+r.status);return r.json();}
+          const cf={authorization:'Bearer '+e.CLOUDFLARE_API_TOKEN,'content-type':'application/json'};
+          const d=await call(root,{headers:cf});if(d.result?.name!=='maisbarato-ia-db')throw Error('Banco divergente');
+          const q=await call(root+'/query',{method:'POST',headers:cf,body:JSON.stringify({sql:"SELECT organization_id,channel_id FROM lomadee_brands WHERE name='Candide' AND channel_matched=1"})});
+          const rows=q.result?.[0]?.results;if(rows?.length!==1||!rows[0].organization_id||!rows[0].channel_id)throw Error('Marca ou canal divergente');
+          const {organization_id:org,channel_id:channel}=rows[0],headers={'x-api-key':e.LOMADEE_API_KEY,accept:'application/json'};
+          const api='https://api.lomadee.com.br';
+          const ch=await call(api+'/affiliate/channels',{headers});if(!ch.data?.some(x=>x.id===channel&&x.active===true))throw Error('Canal não confirmado');
+          const u=new URL(api+'/affiliate/campaigns');for(const [k,v] of Object.entries({organizationId:org,status:'onTime',types:'Offer',limit:'5'}))u.searchParams.set(k,v);
+          const list=await call(u,{headers}),now=Date.now();
+          const dest='https://www.candide.com.br/especial/natal';
+          const selected=list.data?.filter(c=>c.organizationId===org&&c.status==='onTime'&&c.type==='Offer'&&c.offerType==='Url'&&Date.parse(c.period?.startAt)<=now&&Date.parse(c.period?.endAt)>now&&typeof c.id==='string'&&c.url===dest);
+          if(selected?.length!==1)throw Error('Campanha não confirmada; nenhum POST');
+          const site=await fetch(dest,{redirect:'error',signal:AbortSignal.timeout(15000)});if(!site.ok)throw Error('Destino público indisponível; nenhum POST');await site.body?.cancel();
+          const c=selected[0],tracking='maisbarato-natal-piloto-20261217';
+          console.log('CAMPANHA_VALIDADA '+JSON.stringify({name:c.name,destination:dest,expiry:c.period.endAt,channelMatched:true}));
+          const result=await call(api+'/affiliate/shortener/url',{method:'POST',headers:{...headers,'content-type':'application/json'},body:JSON.stringify({organizationId:org,type:'Offer',featureId:c.id,mdasc:tracking})});
+          const links=Array.isArray(result)?result.filter(x=>x.availableChannel?.id===channel&&Array.isArray(x.shortUrls)&&x.shortUrls.length===1&&!String(x.message||'').trim()):[];
+          if(links.length!==1)throw Error('Resposta sem link inequívoco; não repetir POST');
+          const link=new URL(links[0].shortUrls[0]);if(link.protocol!=='https:'||link.hostname!=='lmdee.link'||link.username||link.password||link.port||link.hash)throw Error('Domínio divergente');
+          console.log('LINK_CAMPANHA '+JSON.stringify({url:link.href,destination:dest,channelMatched:true,commissionConfirmed:false}));
+          JS
