@@ -29,8 +29,8 @@ for(let page=1;page<=8;page++){
 }
 const brands=names.flatMap(name=>selected.get(name)?.size===1?[{name,id:[...selected.get(name)][0]}]:[]);
 console.log('Marcas do piloto com correspondência única e link disponível: '+brands.length+'/'+names.length);
-// Diagnose only field shape, not product content. At most six product requests.
-const pilot=['UP Kids','Brinox','Candide','Lojão dos Esportes','Kidy Calçados','Pneunet'];
+// Diagnose only field shape, not product content. At most eight product requests.
+const pilot=['UP Kids','Brinox','Sofá na Caixa','Sawary','Coza','Toymania','Mobly','Casa do Fitness'];
 for(const b of brands.filter(b=>pilot.includes(b.name))){
  const body=await get('/affiliate/products',{organizationIds:b.id,limit:5,isAvailable:true});
  if(!body){console.log('SEM_AMOSTRA '+b.name);continue;}
@@ -40,6 +40,6 @@ for(const b of brands.filter(b=>pilot.includes(b.name))){
  const cat=opts.flatMap(o=>Array.isArray(o.categories)?o.categories:[]);
  const catKeys=[...new Set(cat.filter(c=>c&&typeof c==='object').flatMap(c=>Object.keys(c)))].filter(k=>/^[A-Za-z_]{1,40}$/.test(k));
  const prices=opts.flatMap(o=>Array.isArray(o.pricing)?o.pricing:[]);
- const info={marca:b.name,produtos:body.data.length,options:opts.length,availableProducts:body.data.filter(p=>p.available===true).length,availableOptions:opts.filter(o=>o.available===true).length,productIdTypes:types(body.data.map(p=>p.id)),optionIdTypes:types(opts.map(o=>o.id)),sellerTypes:types(opts.map(o=>o.seller)),categoryTypes:types(cat),categoryKeys:catKeys,categoryArrays:opts.filter(o=>Array.isArray(o.categories)).length,categoryStringCount:cat.filter(c=>typeof c==='string').length,categoryExamples:[...new Set(cat.filter(c=>typeof c==='string').map(c=>c.replace(/[\r\n\x00-\x1f]/g,' ').slice(0,80)))].slice(0,6),pricingLengths:[...new Set(opts.map(o=>Array.isArray(o.pricing)?o.pricing.length:-1))],priceTypes:types(prices.map(p=>p.price)),pricePositive:prices.filter(p=>Number.isSafeInteger(p.price)&&p.price>0).length,referencePriceTypes:types(prices.map(p=>p.listPrice)),eanTypes:types(opts.map(o=>o.ean)),normalized:normalizeLomadee(body).length};
- console.log('FORMATO '+JSON.stringify(info));
+ const info={marca:b.name,produtos:body.data.length,options:opts.length,availableProducts:body.data.filter(p=>p.available===true).length,availableOptions:opts.filter(o=>o.available===true).length,productIdTypes:types(body.data.map(p=>p.id)),optionIdTypes:types(opts.map(o=>o.id)),sellerTypes:types(opts.map(o=>o.seller)),categoryTypes:types(cat),categoryKeys:catKeys,categoryArrays:opts.filter(o=>Array.isArray(o.categories)).length,categoryStringCount:cat.filter(c=>typeof c==='string').length,categoryExamples:[...new Set(cat.filter(c=>typeof c==='string').map(c=>c.replace(/[\r\n\x00-\x1f]/g,' ').slice(0,80)))].slice(0,6),pricingLengths:[...new Set(opts.map(o=>Array.isArray(o.pricing)?o.pricing.length:-1))],priceTypes:types(prices.map(p=>p.price)),pricePositive:prices.filter(p=>Number.isSafeInteger(p.price)&&p.price>0).length,priceZero:prices.filter(p=>p.price===0).length,priceDecimalPositive:prices.filter(p=>typeof p.price==='number'&&Number.isFinite(p.price)&&p.price>0&&!Number.isInteger(p.price)).length,referencePositive:prices.filter(p=>Number.isSafeInteger(p.listPrice)&&p.listPrice>0).length,referenceDecimalPositive:prices.filter(p=>typeof p.listPrice==='number'&&Number.isFinite(p.listPrice)&&p.listPrice>0&&!Number.isInteger(p.listPrice)).length,referencePriceTypes:types(prices.map(p=>p.listPrice)),eanTypes:types(opts.map(o=>o.ean)),normalized:normalizeLomadee(body).length};
+ console.log('FORMATO '+JSON.stringify(info));if(!body.data.length)continue;
 }

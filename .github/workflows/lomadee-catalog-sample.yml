@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Diagnosticar formato de variantes e categorias por marca
+      - name: Diagnosticar zeros e preços não inteiros sem divulgar valores
         env:
           LOMADEE_API_KEY: ${{ secrets.LOMADEE_API_KEY }}
         run: node scripts/lomadee-catalog-sample.mjs
