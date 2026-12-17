@@ -6,7 +6,7 @@ import {inviteUrl,inWindow,publicEligible,campaignKey} from '../src/domain.js';
 import worker from '../src/worker.js';
 function fixture(){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');
- for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql','0010_review_queue.sql','0011_commercial_priority.sql','0012_lomadee_api.sql','0013_lomadee_reconciliation.sql','0014_admin_sessions.sql','0015_site_settings.sql','0016_religious_community.sql','0017_category_provenance.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
+ for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql','0010_review_queue.sql','0011_commercial_priority.sql','0012_lomadee_api.sql','0013_lomadee_reconciliation.sql','0014_admin_sessions.sql','0015_site_settings.sql','0016_religious_community.sql','0017_category_provenance.sql','0018_hybrid_integrations.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
  const prepare=sql=>({bind(...args){return {first:async()=>sqlite.prepare(sql).get(...args)??null,all:async()=>({results:sqlite.prepare(sql).all(...args)}),run:async()=>({meta:{changes:sqlite.prepare(sql).run(...args).changes}})};}});
  const DB={prepare,async batch(stmts){sqlite.exec('BEGIN');try{const out=[];for(const s of stmts)out.push(await s.run());sqlite.exec('COMMIT');return out;}catch(e){sqlite.exec('ROLLBACK');throw e;}}};
  const env={DB,APP_ENV:'dev',AUTH_MODE:'access',ACCESS_AUD:'test-aud',ADMIN_EMAILS:'admin@example.test'};
@@ -319,3 +319,11 @@ import {classifyLomadee} from '../src/lomadee-product.js';
 test('categoria ausente: classifica por termos concretos, bloqueia serviços e ambiguidade',()=>{for(const [name,segment] of [['Jogo de Panelas Brinox','casa-utilidades'],['Boneca articulada','mundo-infantil'],['Bíblia de estudo','religioso'],['Tênis infantil','mundo-infantil'],['Pneu aro 15','automotivo'],['Halter de 5 kg','esporte-fitness']])assert.equal(classifyLomadee(name)?.segment,segment);for(const name of ['Cupom de 20% em panelas','Assinatura mensal de brinquedos','Desconto genérico','Produto especial','Panela e smartphone'])assert.equal(classifyLomadee(name),null);assert.equal(classifyLomadee('Panela',[]).category_original,'');assert.equal(classifyLomadee('Panela',['Cozinha']).category_original,'Cozinha');});
 
 test('cupom singular e plural não vira produto físico',()=>{for(const s of ['Cupom para panela','Cupons para panelas'])assert.equal(classifyLomadee(s),null);});
+
+test('central híbrida expõe as 12 marcas e captura assistida com origem',async()=>{
+ const f=fixture();const page=await f.call('/admin/integrations',{},f.admin);assert.equal(page.status,200);assert.match(await page.text(),/Marcas Lomadee \(12\)/);
+ const form={provider:'mercado-livre',external_id:'MLB123',variant:'azul',title:'Produto teste',category:'Casa',merchant:'Loja',condition:'new',source_url:'https://www.mercadolivre.com.br/p/MLB123',price_brl:'99,90',available:'on',attested:'on'};
+ assert.equal((await f.post('/admin/integrations/assisted',form)).status,200);
+ const row=f.sqlite.prepare('SELECT price_cents,source_ref,evidence_kind FROM price_observations').get();assert.equal(row.price_cents,9990);assert.match(row.source_ref,/portal_assistido/);assert.equal(row.evidence_kind,'simulation');
+ f.env.APP_ENV='production';assert.notEqual((await f.post('/admin/integrations/assisted',form)).status,200);assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM price_observations').get().n,1);
+});
