@@ -36,6 +36,7 @@ export async function purgeExpiredCatalog(db,now=new Date()){
 export async function scheduledCycle(env,now=new Date(),fetcher=fetch){
  const db=env.DB;if(env.APP_ENV!=='production')return {state:'disabled'};
  // Retention is maintenance, not commercial collection; allowed outside operating hours.
+ await run(db,"DELETE FROM hotmart_candidates WHERE expires_at<=? OR NOT EXISTS(SELECT 1 FROM provider_policies p WHERE p.provider='hotmart' AND p.catalog=1 AND p.history_allowed=1 AND p.retention_days>0 AND p.links=1 AND p.channel_allowed=1 AND p.verified_at IS NOT NULL AND datetime(hotmart_candidates.checked_at)>datetime(?,'-'||p.retention_days||' days'))",now.toISOString(),now.toISOString());
  const purged=await purgeExpiredCatalog(db,now);
  if(env.COMMERCIAL_ENABLED!=='true')return {state:'disabled',purged};
  const s=await first(db,'SELECT * FROM settings WHERE id=1');
