@@ -6,7 +6,7 @@ import {inviteUrl,inWindow,publicEligible,campaignKey} from '../src/domain.js';
 import worker from '../src/worker.js';
 function fixture(){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');
- for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql','0010_review_queue.sql','0011_commercial_priority.sql','0012_lomadee_api.sql','0013_lomadee_reconciliation.sql','0014_admin_sessions.sql','0015_site_settings.sql','0016_religious_community.sql','0017_category_provenance.sql','0018_hybrid_integrations.sql','0019_assisted_publication.sql','0020_offer_economics.sql','0021_external_price_checks.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
+ for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql','0010_review_queue.sql','0011_commercial_priority.sql','0012_lomadee_api.sql','0013_lomadee_reconciliation.sql','0014_admin_sessions.sql','0015_site_settings.sql','0016_religious_community.sql','0017_category_provenance.sql','0018_hybrid_integrations.sql','0019_assisted_publication.sql','0020_offer_economics.sql','0021_external_price_checks.sql','0022_platform_promotions.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
  const prepare=sql=>({bind(...args){return {first:async()=>sqlite.prepare(sql).get(...args)??null,all:async()=>({results:sqlite.prepare(sql).all(...args)}),run:async()=>({meta:{changes:sqlite.prepare(sql).run(...args).changes}})};}});
  const DB={prepare,async batch(stmts){sqlite.exec('BEGIN');try{const out=[];for(const s of stmts)out.push(await s.run());sqlite.exec('COMMIT');return out;}catch(e){sqlite.exec('ROLLBACK');throw e;}}};
  const env={DB,APP_ENV:'dev',AUTH_MODE:'access',ACCESS_AUD:'test-aud',ADMIN_EMAILS:'admin@example.test'};
@@ -393,4 +393,20 @@ test('investigação externa guarda referências negativas, revoga elegibilidade
  await assert.rejects(saveExternalCheck(db,new URLSearchParams({...Object.fromEntries(input),seller:'Loja'}),'admin',now));
  assert.equal((await externalChecks(db,o,new Date(now.getTime()+6*3600000))).length,0);
  assert.equal(researchQueries({title:'Panela',category_original:''}).length,3);
+});
+
+import {magaluOffer,magaluStore,magaluProductUrl} from '../src/magalu.js';
+import {savePlatformPromotion} from '../src/offer-economics.js';
+test('Magalu: somente produto da loja informada, código consistente e sem ativação',async()=>{
+ const f=fixture();assert.equal((await f.call('/admin/magalu')).status,403);const page=await f.call('/admin/magalu',{},f.admin);assert.equal(page.status,200);assert.match(await page.text(),/magazinein_1589922/);
+ const data={provider:'shopee',external_id:'12345',variant:'azul',title:'Panela de pressão 3L',category:'',merchant:'Loja',condition:'new',source_url:magaluStore+'panela/p/12345/ud/pan/',price_brl:'99,90',available:'on',attested:'on',affiliate_eligible:'on'};
+ assert.equal(magaluOffer(new URLSearchParams(data)).provider,'magalu');assert.equal(magaluProductUrl(magaluStore),null);assert.throws(()=>magaluOffer(new URLSearchParams({...data,external_id:'54321'})));assert.throws(()=>magaluOffer(new URLSearchParams({...data,source_url:'https://www.magazinevoce.com.br/magazineoutra/panela/p/12345/'})));
+ assert.equal((await f.post('/admin/integrations/magalu-capture',data)).status,303);assert.equal(f.sqlite.prepare('SELECT provider FROM listings').get().provider,'magalu');f.env.APP_ENV='production';assert.notEqual((await f.post('/admin/integrations/magalu-capture',data)).status,303);
+});
+test('promoção explícita permite via rápida sem histórico mas não supera concorrente menor',async()=>{
+ const f=lomadeeFixture(),db=f.env.DB,now=f.now;f.sqlite.exec("DELETE FROM offer_evidence WHERE observation_id='lom-o'");
+ const input=new URLSearchParams({observation:'lom-o',reference_cents:'1500',effective_cents:'1000',source_url:'https://store.example/p',label:'Promoção oficial',conditions:'Pagamento à vista',evidence:'Fixture de promoção explícita e estoque',attested:'on'});
+ await assert.rejects(savePlatformPromotion(db,new URLSearchParams({...Object.fromEntries(input),label:'Preço normal'}),'admin',now));
+ await savePlatformPromotion(db,input,'admin',now);const d=await reviewData(db,'lom-o',now);assert.equal(d.analysis.eligible,true);assert.equal(d.analysis.economics.best.kind,'platform_promotion');assert.match(d.draft,/Promoção informada pela loja/);assert.doesNotMatch(d.draft,/Economia verificada/);
+ await saveExternalCheck(db,new URLSearchParams({observation:'lom-o',seller:'Outra loja',source_url:'https://other.example/p',price_cents:'900',conditions:'Mesmo produto novo e pagamento à vista',evidence:'Fixture de conferência de estoque e variante',attested:'on'}),'admin',now);assert.equal((await reviewData(db,'lom-o',now)).analysis.eligible,false);
 });
