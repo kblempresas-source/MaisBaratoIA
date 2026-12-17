@@ -37,7 +37,7 @@ jobs:
           console.log('DOC_SCRIPTS '+scripts.length);
           JS
       - name: Testar endpoint público em lote com um SKU real informado
-        if: github.run_attempt == 1
+        if: ${{ false }} # Piloto concluído em 50116436581; não repetir geração automaticamente.
         run: |
           node --input-type=module <<'JS'
           const root='https://ia.magalu.com.br';
