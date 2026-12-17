@@ -9,7 +9,7 @@ export async function autoAdRows(db,now=new Date()){
  return all(db,'SELECT provider,title,price_cents,reference_cents,groups_json,payload,expires_at FROM auto_ads WHERE expires_at>? ORDER BY created_at DESC,title',now.toISOString());
 }
 export async function autoAdCycle(env,now=new Date(),fetcher=fetch,pause,researchOnly=false){
- if(env.APP_ENV!=='production'||env.AUTO_HUNT_ENABLED!=='true'||(!env.LOMADEE_API_KEY&&!magaluFeedUrl(env)&&env.MAGALU_RESEARCH_ENABLED!=='true'))return {state:'disabled',count:0};
+ if(env.APP_ENV!=='production'||env.AUTO_HUNT_ENABLED!=='true'||(!env.LOMADEE_API_KEY&&!magaluFeedUrl(env)&&env.MAGALU_RESEARCH_ENABLED!=='true'&&env.MAGALU_RESEARCH_ENABLED!==true))return {state:'disabled',count:0};
  const db=env.DB,at=now.toISOString(),local=localParts(now),day=local.date;
  await db.batch([db.prepare('DELETE FROM auto_ads WHERE expires_at<=?').bind(at),db.prepare('DELETE FROM auto_ad_daily_keys WHERE day<?').bind(day),db.prepare('DELETE FROM magalu_auto_requests WHERE day<?').bind(day),db.prepare('DELETE FROM auto_ad_runs WHERE started_at<?').bind(new Date(now.getTime()-86400000).toISOString())]);
  // Ads only: no legacy history, automated posting or AI policy activation.
