@@ -1,5 +1,9 @@
 # MaisBarato IA — contexto de retomada
 
+## Decisões do titular — 17/12/2026
+Ignorar produtos sem categoria registrada, sem inferência para suprir categoria ausente. Titular confirma retenção de 3 meses (90 dias), uso de IA e publicação em grupos. Registrar como declaração do titular, não como prova independente de autorização do provedor. Respeitar restrições específicas de marcas, canais e formatos. Solicita amostra real de preço bruto e link público para conferir unidade monetária. Não converter valores antes da conferência. Diagnóstico pontual de um produto sem persistência no D1 nem geração de link comissionado. Versão 0.24.0 publicada, 60/60 testes aprovados, execução 50081171224. Coleta automática ainda desativada.
+
+
 ## Categoria religiosa — 17/12/2026
 Titular solicitou categoria religiosa com foto e legenda. Nova categoria `religioso`, nome Fé & Espiritualidade, descrição: Bíblias, livros devocionais, artigos religiosos, acessórios e presentes para fortalecer sua fé no dia a dia. Foto ilustrativa Pexels 4330070 (Bíblia e cruz de madeira), cor dourada suave. Migração 0016 idempotente, status draft sem convite, visível publicamente apenas depois de configuração e confirmação de dois admins. 19 presets, nove convites anteriores preservados. Filtro físico Lomadee inclui categorias religiosas, sem liberar serviços. Versão 0.24.0 solicitada; deploy a conferir. Bloqueio monetário da Lomadee permanece.
 
