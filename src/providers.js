@@ -61,8 +61,10 @@ export function normalizeLomadee(body,now=new Date(),units=null){
    const listPrice=lomadeePriceCents(o.pricing[0]?.listPrice,units===null?'cents':units.get(p.organizationId));
    const cats=Array.isArray(o.categories)?o.categories:[];const classification=classifyLomadee(p.name,cats);if(!classification)continue;const {category,segment,category_original,category_source,classification_evidence}=classification;
    const gtin=gtinKey(o.ean)?String(o.ean).trim():undefined;
+   let public_url=null;try{const u=new URL(p.url);if(u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&u.pathname!=='/'&&['www.brinox.com.br','brinox.com.br','www.toymania.com.br','toymania.com.br','www.candide.com.br','candide.com.br','www.funko.com.br','funko.com.br'].includes(u.hostname))public_url=u.origin+u.pathname;}catch{}
+
    // No inferred free shipping, ratings, seller trust, condition, or promotional discount.
-   result.push({provider:'lomadee',external_id:(p.organizationId+':'+p.id).slice(0,120),variant:String(o.id).slice(0,120),gtin,title:p.name.slice(0,180),category:category.slice(0,100),category_original,category_source,classification_evidence,category_segment:segment,merchant:o.seller.slice(0,120),condition:'new',source_ref:('lomadee:catalog:'+p.organizationId+':'+p.id+':'+o.id).slice(0,300),observed_at:now.toISOString(),price_cents:price,list_price_cents:listPrice,shipping_cents:null,available:true,caveats:'Condição do produto a confirmar antes de publicar.'});
+   result.push({provider:'lomadee',external_id:(p.organizationId+':'+p.id).slice(0,120),variant:String(o.id).slice(0,120),gtin,public_url,title:p.name.slice(0,180),category:category.slice(0,100),category_original,category_source,classification_evidence,category_segment:segment,merchant:o.seller.slice(0,120),condition:'new',source_ref:('lomadee:catalog:'+p.organizationId+':'+p.id+':'+o.id).slice(0,300),observed_at:now.toISOString(),price_cents:price,list_price_cents:listPrice,shipping_cents:null,available:true,caveats:'Condição do produto a confirmar antes de publicar.'});
   }
  }
  // Prioritize research signals, never treat them as verified discounts. Bound D1 imports.
