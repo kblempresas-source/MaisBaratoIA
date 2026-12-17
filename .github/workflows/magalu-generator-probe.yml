@@ -49,10 +49,16 @@ jobs:
           }
           const resolved=await call('/api/v1/links/resolve-store?store_name='+encodeURIComponent(store));
           const d=resolved.data;
-          const matched=resolved.ok&&d?.status==='success'&&String(d.store_name||'').toLowerCase()===store&&/^[a-zA-Z0-9_-]{1,80}$/.test(String(d.promoter_id||''));
-          console.log('LOJA_RESOLVIDA '+JSON.stringify({http:resolved.http,matched,hasPromoter:!!d?.promoter_id}));
+          const name=String(d?.store_name||'').toLowerCase().trim();
+          const input=String(d?.input_name||'').toLowerCase().trim();
+          const sameName=name===store||name==='in_1589922';
+          const sameInput=!input||input===store||input==='in_1589922';
+          const success=d?.status==='success';
+          const validPromoter=/^[a-zA-Z0-9_-]{1,80}$/.test(String(d?.promoter_id||''));
+          const matched=resolved.ok&&success&&sameName&&sameInput&&validPromoter;
+          console.log('LOJA_RESOLVIDA '+JSON.stringify({http:resolved.http,matched,success,sameName,sameInput,validPromoter,canonicalUsesStorePrefix:name===store,canonicalWithoutStorePrefix:name==='in_1589922',fields:d?Object.keys(d):[]}));
           if(!matched)throw Error('Loja não resolvida de forma inequívoca; nenhum POST');
-          const response=await call('/api/v1/links/bulk',{store_name:store,navigation_ids:[code],utm_campaign:'maisbarato_piloto',utm_source:'whatsapp'});
+          const response=await call('/api/v1/links/bulk',{store_name:name,navigation_ids:[code],utm_campaign:'maisbarato_piloto',utm_source:'whatsapp'});
           const result=response.data;
           const rows=Array.isArray(result?.links)?result.links:[];
           const item=rows.length===1?rows[0]:null;
