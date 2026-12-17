@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Testes essenciais (0.28.0 — elegibilidade e fila assistida)
+      - name: Testes essenciais (0.29.0 — Mercado Livre assistido)
         run: npm run check && npm test
       - name: Validar runtime local antes da migração remota
         env:
