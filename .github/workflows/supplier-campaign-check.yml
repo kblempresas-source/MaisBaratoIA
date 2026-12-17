@@ -1,4 +1,4 @@
-name: Diagnóstico comercial Magalu e Lomadee
+name: Diagnóstico comercial Lomadee por marca
 on:
   push:
     branches: ['feat/bloco-a-fundacao']
@@ -8,7 +8,7 @@ permissions:
 jobs:
   lomadee:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 4
     env:
       LOMADEE_API_KEY: ${{ secrets.LOMADEE_API_KEY }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -48,21 +48,4 @@ jobs:
           }
           console.log('CAMPANHAS_RESULTADO '+JSON.stringify({brand,...counts,byBrand,fields:[...fields]}));
           }
-          JS
-  magalu:
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    steps:
-      - name: Conferir disponibilidade da fonte pública oficial
-        run: |
-          node --input-type=module <<'JS'
-          const r=await fetch('https://t.me/s/parceiromagaludivulgador',{redirect:'error',signal:AbortSignal.timeout(20000)});
-          const html=await r.text();
-          const dates=[...html.matchAll(/<time\b[^>]*datetime="([^"]+)"/g)].map(x=>Date.parse(x[1])).filter(Number.isFinite);
-          const plain=html.replace(/<[^>]+>/g,' ').replace(/&nbsp;|&#160;/g,' ').replace(/&#36;/g,'(t=>t<=now&&t>now-12*3600000);
-          console.log('MAGALU_FONTE '+JSON.stringify({http:r.status,official:html.includes('parceiromagaludivulgador'),timestamps:dates.length,freshPosts:fresh.length,hasCodes:/C[oó]digo/i.test(html),hasPrices:/R\s*\$\s*[\d.,]+/.test(plain)}));
-          JS
-).replace(/\s+/g,' ');
-          const now=Date.now(),fresh=dates.filter(t=>t<=now&&t>now-12*3600000);
-          console.log('MAGALU_FONTE '+JSON.stringify({http:r.status,official:html.includes('parceiromagaludivulgador'),timestamps:dates.length,freshPosts:fresh.length,hasCodes:/C[oó]digo/i.test(html),hasPrices:/R\$\s*[\d.,]+/.test(html)}));
           JS
