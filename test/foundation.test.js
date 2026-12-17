@@ -6,7 +6,7 @@ import {inviteUrl,inWindow,publicEligible,campaignKey} from '../src/domain.js';
 import worker from '../src/worker.js';
 function fixture(){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');
- for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql','0010_review_queue.sql','0011_commercial_priority.sql','0012_lomadee_api.sql','0013_lomadee_reconciliation.sql','0014_admin_sessions.sql','0015_site_settings.sql','0016_religious_community.sql','0017_category_provenance.sql','0018_hybrid_integrations.sql','0019_assisted_publication.sql','0020_offer_economics.sql','0021_external_price_checks.sql','0022_platform_promotions.sql','0023_magalu_batches.sql','0024_digital_community.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
+ for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql','0010_review_queue.sql','0011_commercial_priority.sql','0012_lomadee_api.sql','0013_lomadee_reconciliation.sql','0014_admin_sessions.sql','0015_site_settings.sql','0016_religious_community.sql','0017_category_provenance.sql','0018_hybrid_integrations.sql','0019_assisted_publication.sql','0020_offer_economics.sql','0021_external_price_checks.sql','0022_platform_promotions.sql','0023_magalu_batches.sql','0024_digital_community.sql','0025_hotmart_provider.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
  const prepare=sql=>({bind(...args){return {first:async()=>sqlite.prepare(sql).get(...args)??null,all:async()=>({results:sqlite.prepare(sql).all(...args)}),run:async()=>({meta:{changes:sqlite.prepare(sql).run(...args).changes}})};}});
  const DB={prepare,async batch(stmts){sqlite.exec('BEGIN');try{const out=[];for(const s of stmts)out.push(await s.run());sqlite.exec('COMMIT');return out;}catch(e){sqlite.exec('ROLLBACK');throw e;}}};
  const env={DB,APP_ENV:'dev',AUTH_MODE:'access',ACCESS_AUD:'test-aud',ADMIN_EMAILS:'admin@example.test'};
@@ -16,7 +16,7 @@ function fixture(){
  const post=(path,values,c=admin,origin='https://example.test')=>call(path,{method:'POST',headers:{origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams(values)},c);
  return {sqlite,call,post,admin,pending,env};
 }
-test('20 comunidades, cinco provedores e seed idempotente',()=>{const f=fixture();assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM communities').get().n,20);assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM providers').get().n,5);f.sqlite.exec("UPDATE communities SET name='Editado' WHERE slug='tecnologia'");f.sqlite.exec(readFileSync(new URL('../migrations/0002_presets.sql',import.meta.url),'utf8'));assert.equal(f.sqlite.prepare("SELECT name FROM communities WHERE slug='tecnologia'").get().name,'Editado');assert.equal(f.sqlite.prepare("SELECT COUNT(*) n FROM communities WHERE status='active'").get().n,0);});
+test('20 comunidades, seis provedores e seed idempotente',()=>{const f=fixture();assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM communities').get().n,20);assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM providers').get().n,6);f.sqlite.exec("UPDATE communities SET name='Editado' WHERE slug='tecnologia'");f.sqlite.exec(readFileSync(new URL('../migrations/0002_presets.sql',import.meta.url),'utf8'));assert.equal(f.sqlite.prepare("SELECT name FROM communities WHERE slug='tecnologia'").get().name,'Editado');assert.equal(f.sqlite.prepare("SELECT COUNT(*) n FROM communities WHERE status='active'").get().n,0);});
 test('convites estritos e campanhas sem dados livres',()=>{assert.equal(inviteUrl('https://chat.whatsapp.com/abcdefghijk123'),'https://chat.whatsapp.com/abcdefghijk123');for(const bad of ['https://chat.whatsapp.com.evil.test/abcdefghijk123','http://chat.whatsapp.com/abcdefghijk123','https://evil.test@chat.whatsapp.com/abcdefghijk123','https://chat.whatsapp.com/abcdefghijk123?x=1','javascript:alert(1)'])assert.equal(inviteUrl(bad),null);assert.equal(campaignKey('teste@email.com'),'');});
 test('janela em MS, virada de dia e pausa',()=>{const s={enabled:1,days_mask:1,start_minute:1320,end_minute:120};assert.equal(inWindow(s,new Date('2026-12-22T03:00:00Z')),true);assert.equal(inWindow(s,new Date('2026-12-22T05:00:00Z')),true);assert.equal(inWindow(s,new Date('2026-12-22T06:00:00Z')),false);assert.equal(inWindow({...s,enabled:0},new Date('2026-12-22T03:00:00Z')),false);});
 test('landing sem grupo fictício, rota privada fail closed',async()=>{const f=fixture();const r=await f.call('/');assert.equal(r.status,200);assert.match(await r.text(),/preparando nossas comunidades/);assert.equal((await f.call('/admin')).status,403);assert.equal((await f.call('/admin',{headers:{'Cf-Access-Jwt-Assertion':'fake'}})).status,403);assert.equal((await f.call('/admin',{},f.admin)).status,200);await Promise.all(f.pending);});
@@ -86,7 +86,7 @@ test('lease vinculada ao agente impede outro dispositivo e execução manual',as
 
 import {providerCapabilities,importBatch,normalizeLomadee,searchLomadee,verifiedHostUrl,requireHistoryPolicy} from '../src/providers.js';
 import {evidenceDraft} from '../src/ai.js';
-test('cinco provedores, importação simulada e autorização de histórico',async()=>{const f=fixture(),now=new Date('2026-12-16T13:00:00Z');assert.equal(providerCapabilities().length,5);
+test('seis provedores, importação simulada e autorização de histórico',async()=>{const f=fixture(),now=new Date('2026-12-16T13:00:00Z');assert.equal(providerCapabilities().length,6);
 for(const {id} of providerCapabilities()){const item={provider:id,external_id:'a',variant:'v',title:'Teste produto',category:'Casa',merchant:'Loja',condition:'new',source_ref:'fixture:test',observed_at:now.toISOString(),price_cents:1000,shipping_cents:0,available:true};assert.deepEqual(await importBatch(f.env.DB,id,[item],{actor:'test',simulation:true,now}),{imported:1,duplicates:0});assert.deepEqual(await importBatch(f.env.DB,id,[item],{actor:'test',simulation:true,now}),{imported:0,duplicates:1});await assert.rejects(importBatch(f.env.DB,id,[item],{actor:'test',simulation:false,now}));}
 assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM price_observations').get().n,5);await assert.rejects(requireHistoryPolicy(f.env.DB,'amazon'));});
 test('Lomadee API oficial: preço em centavos, frete desconhecido e limite de resposta',async()=>{const now=new Date('2026-12-16T13:00:00Z'),data={data:[{organizationId:'org',id:'p',name:'Produto teste',available:true,options:[{id:'v',seller:'Loja',available:true,pricing:[{price:5098}],categories:['Casa']},{id:'ambiguous',seller:'Loja',available:true,pricing:[{price:10},{price:20}]}]}]};
@@ -473,12 +473,21 @@ test('Magalu entrada promocional: valores BRL explícitos, promoção e produto,
 test('Cursos & Produtos Digitais: preset em rascunho, arte e convite preservado',async()=>{
  const f=fixture(),slug='cursos-produtos-digitais',row=f.sqlite.prepare('SELECT * FROM communities WHERE slug=?').get(slug);
  assert.equal(row.name,'Cursos & Produtos Digitais');assert.equal(row.kind,'segment');assert.equal(row.status,'draft');assert.equal(row.invite_url,null);assert.equal(row.admins_confirmed,0);
- assert.match(row.category_include,/Produtos digitais/);assert.match(row.group_rules,/promessas de renda fácil/);assert.equal(categoryArt(slug).id,4492189);
+ assert.match(row.category_include,/Produtos digitais/);assert.match(row.group_rules,/promessas de renda fácil/);assert.equal(categoryArt(slug).id,9159665);
  assert.doesNotMatch(await(await f.call('/')).text(),/entrar\/cursos-produtos-digitais/);
  assert.match(await(await f.call('/admin',{},f.admin)).text(),/Cursos &amp; Produtos Digitais/);
  f.sqlite.prepare("UPDATE communities SET description='Descrição personalizada' WHERE slug=?").run(slug);
  f.sqlite.exec(readFileSync(new URL('../migrations/0024_digital_community.sql',import.meta.url),'utf8'));
  assert.equal(f.sqlite.prepare('SELECT description FROM communities WHERE slug=?').get(slug).description,'Descrição personalizada');
  f.sqlite.prepare("UPDATE communities SET status='active',invite_verified=1,admins_confirmed=1,invite_url='https://chat.whatsapp.com/fixture-only-1234' WHERE slug=?").run(slug);
- const html=await(await f.call('/')).text();assert.match(html,/Cursos &amp; Produtos Digitais/);assert.match(html,/4492189/);
+ const html=await(await f.call('/')).text();assert.match(html,/Cursos &amp; Produtos Digitais/);assert.match(html,/9159665/);
+});
+
+test('Hotmart: cadastro, política inativa e módulo físico bloqueado',async()=>{
+ const f=fixture();const p=f.sqlite.prepare("SELECT * FROM providers WHERE slug='hotmart'").get();assert.equal(p.name,'Hotmart');assert.equal(p.status,'review');
+ const policy=f.sqlite.prepare("SELECT * FROM provider_policies WHERE provider='hotmart'").get();assert.equal(policy.catalog,0);assert.equal(policy.links,0);assert.equal(policy.channel_allowed,0);
+ assert.match(await(await f.call('/admin',{},f.admin)).text(),/Hotmart/);
+ assert.match(await(await f.call('/admin/integrations',{},f.admin)).text(),/hotmart/);
+ f.sqlite.exec("UPDATE providers SET notes='Configuração do titular' WHERE slug='hotmart'");f.sqlite.exec(readFileSync(new URL('../migrations/0025_hotmart_provider.sql',import.meta.url),'utf8'));assert.equal(f.sqlite.prepare("SELECT notes FROM providers WHERE slug='hotmart'").get().notes,'Configuração do titular');
+ const result=await f.post('/admin/integrations/assisted',{provider:'hotmart',external_id:'12345',variant:'curso',title:'Curso online',category:'Cursos',merchant:'Produtor',condition:'new',source_url:'https://hotmart.com/pt-br/marketplace/produtos/curso',price_brl:'99,90',available:'on',attested:'on'});assert.notEqual(result.status,303);assert.equal(f.sqlite.prepare("SELECT COUNT(*) n FROM listings WHERE provider='hotmart'").get().n,0);
 });
