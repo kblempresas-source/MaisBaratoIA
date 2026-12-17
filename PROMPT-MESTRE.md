@@ -1,5 +1,9 @@
 # MaisBarato IA — Prompt Mestre Orquestrador de Desenvolvimento
 
+## Instrução vigente para IA sucessora — 17/12/2026
+Leia obrigatoriamente [docs/TRANSFERENCIA-IA.md](docs/TRANSFERENCIA-IA.md) antes de atuar. Titular escolheu outra IA; branch feat/bloco-a-fundacao, produção 0.43.1 hotfixes, fornecedores ainda não operacionais de ponta a ponta. O documento canônico substitui informações desatualizadas nos trechos abaixo. Corrigir e comprovar geração real Lomadee/Magalu no painel existente, sem novas funcionalidades, sem WhatsApp e sem repetir dados já fornecidos. Não encerrar com apenas plano ou deploy; evidência real ou bloqueio concreto.
+
+
 ## Contexto vigente — revisão 1.2.5 (17/12/2026)
 Leia primeiro [CONTEXTO-RETOMADA.md](docs/CONTEXTO-RETOMADA.md). Produção 0.22.0 confirmada em 17/12/2026 às 08:55 MS: SHA ca4d5239f89cf402dbb81852bbbb7bd99e908f9a, Cloudflare versão 475072e4-3979-416f-9256-a7de7e455ca1, [deploy 50057802932](https://github.com/kblempresas-source/MaisBaratoIA/actions/runs/50057802932) sucesso, 54/54 Node e smoke remoto aprovados. [CI 50057802753](https://github.com/kblempresas-source/MaisBaratoIA/actions/runs/50057802753) integralmente aprovado, inclusive Chromium e Windows. A falha de medição mobile da 0.21.0 foi resolvida no teste com reduced-motion antes da asserção. Worker/D1 existentes, login simples sem Access obrigatório, nove grupos e convites informados pelo titular, temporárias 24h. Integrações reais e transporte pendentes. Preferência ChatGPT; portável para outra IA se titular decidir. Contexto de retomada, estado e decisões vigentes prevalecem sobre os trechos abaixo. Preservar especificação/histórico; não executar instruções antigas de criação de ambiente ou MFA.
 
