@@ -70,7 +70,7 @@ async function limited(res,max){
  const bytes=new Uint8Array(n);let offset=0;for(const p of pieces){bytes.set(p,offset);offset+=p.length;}const decoded=new TextDecoder().decode(bytes);return decoded.includes('\uFFFD')?new TextDecoder('windows-1252').decode(bytes):decoded;
 }
 async function json(fetcher,url,key,body){
- const r=await fetcher(url,{method:body?'POST':'GET',headers:{accept:'application/json',...(key?{'x-api-key':key}:{}),...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:'error',signal:AbortSignal.timeout(15000)});
+ const r=await fetcher(url,{method:body?'POST':'GET',headers:{accept:'application/json',...(key?{'x-api-key':key}:{}),...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:'manual',signal:AbortSignal.timeout(15000)});
  return JSON.parse(await limited(r,2000000));
 }
 function url(path,params={}){const u=new URL(path,API);for(const [k,v] of Object.entries(params))u.searchParams.set(k,String(v));return u.href;}
@@ -123,7 +123,7 @@ export async function huntLomadee({key,brands,groups,limit=6,fetcher=fetch,pause
     if(detail.offerType!=='Spreadsheet')continue;
     const u=new URL(detail.url);
     if(u.protocol!=='https:'||u.hostname!=='cdn.lomadee.com.br'||u.username||u.password||u.port||u.search||u.hash||!u.pathname.endsWith('.csv'))continue;
-    const rows=parseOfferCsv(await limited(await fetcher(u.href,{redirect:'error',signal:AbortSignal.timeout(15000)}),256000),b.name);
+    const rows=parseOfferCsv(await limited(await fetcher(u.href,{redirect:'manual',signal:AbortSignal.timeout(15000)}),256000),b.name);
     stats.campaigns++;stats.rows+=rows.length;
     for(const row of rows){
      if(ads.length>=limit||requests>=8)break;
