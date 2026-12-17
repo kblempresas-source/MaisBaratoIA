@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Testes essenciais (0.30.0 — economia comprovada obrigatória)
+      - name: Testes essenciais (0.31.0 — investigação externa e veto de preço inferior)
         run: npm run check && npm test
       - name: Validar runtime local antes da migração remota
         env:
