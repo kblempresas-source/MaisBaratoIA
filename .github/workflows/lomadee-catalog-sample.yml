@@ -1,0 +1,22 @@
+name: Amostra de catálogo complementar Lomadee
+on:
+  push:
+    branches: ['feat/bloco-a-fundacao']
+    paths: ['.github/workflows/lomadee-catalog-sample.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sample:
+    if: github.ref == 'refs/heads/feat/bloco-a-fundacao'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Amostra real por organização sem persistência ou geração de links
+        env:
+          LOMADEE_API_KEY: ${{ secrets.LOMADEE_API_KEY }}
+        run: node scripts/lomadee-catalog-sample.mjs
