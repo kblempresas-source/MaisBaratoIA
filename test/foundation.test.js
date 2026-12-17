@@ -609,3 +609,19 @@ test('Magalu automático: fonte autorizada, disponibilidade explícita, preços 
  assert.equal((await autoAdCycle(env,now,fake,async()=>{})).state,'already_run');assert.equal(posts,2);
  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM assisted_publications').get().n,0);
 });
+
+import {normalizeMagaluResearch,researchUrl} from '../src/magalu-auto.js';
+test('Agente Magalu: entrada pública, referência coincidente, sem afirmar estoque por CEP',async()=>{
+ const f=fixture(),now=new Date('2026-12-17T15:00:00Z'),invite='https://chat.whatsapp.com/fixture-only-1234';
+ f.sqlite.prepare("UPDATE communities SET status='active',invite_verified=1,admins_confirmed=1,invite_url=?,provider_filter='magalu',category_include='',min_score=75 WHERE slug IN ('casa-utilidades','premium')").run(invite);
+ const dest='https://www.magazineluiza.com.br/panela/p/12345/ud/pan/',item={code:'12345',source_url:dest+'?seller_id=magazineluiza',price_cents:3000,reference_cents:5000,seller_id:'magazineluiza',seller_name:'Magalu',purchase_button_seen:true,page_indexed_today:true,coupon_required:false,condition:'new',payment_terms:'Pix',checked_at:now.toISOString()};
+ const env={...f.env,APP_ENV:'production',AUTO_HUNT_ENABLED:'true',MAGALU_RESEARCH_ENABLED:'true'};
+ assert.equal(normalizeMagaluResearch({items:[{...item,page_indexed_today:false}]},now).length,0);
+ assert.equal(normalizeMagaluResearch({items:[{...item,purchase_button_seen:false}]},now).length,0);
+ assert.equal(normalizeMagaluResearch({items:[{...item,checked_at:new Date(now.getTime()-46*60000).toISOString()}]},now).length,0);
+ let posts=0;const fake=async (url,opts)=>{if(url.startsWith(researchUrl+'?slot='))return Response.json({items:[item]});if(url.includes('resolve-store'))return Response.json({status:'success',store_name:'in_1589922',promoter_id:'123'});posts++;return Response.json({store_name:'in_1589922',promoter_id:'123',links:[{status:'success',navigation_id:'12345',promoter_id:'123',seller_id:'magazineluiza',title:'Panela 3L',canonical_product_url:dest,affiliate_url:'https://magazineluiza.onelink.me/589508454/abc12345',current_price:30,original_price:50,discount_pct:40}]});};
+ const x=await autoAdCycle(env,now,fake,async()=>{},true);assert.equal(x.count,1);
+ const rows=await autoAdRows(f.env.DB,now);assert.equal(rows[0].provider,'magalu');assert.match(rows[0].payload,/estoque e entrega por CEP não confirmados/);assert.match(rows[0].payload,/Referência anunciada na página da loja/);assert.deepEqual(JSON.parse(rows[0].groups_json),['casa-utilidades']);
+ assert.equal((await autoAdCycle(env,new Date(now.getTime()+900000),fake,async()=>{},true)).count,0);assert.equal(posts,1);
+ assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM assisted_publications').get().n,0);
+});
