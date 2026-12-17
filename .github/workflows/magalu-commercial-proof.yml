@@ -1,0 +1,27 @@
+name: Magalu - conferir resposta comercial oficial
+on:
+  push:
+    branches: [feat/bloco-a-fundacao]
+    paths: [.github/workflows/magalu-commercial-proof.yml]
+permissions:
+  contents: read
+jobs:
+  proof:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Verificar três códigos conhecidos em um único lote
+        run: |
+          node --input-type=module <<'JS'
+          const root='https://ia.magalu.com.br',store='in_1589922',codes=['220632100','240120000','235500600'];
+          async function call(path,body){const r=await fetch(root+path,{method:body?'POST':'GET',redirect:'error',signal:AbortSignal.timeout(15000),headers:{accept:'application/json',...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});if(!r.ok)throw Error('HTTP '+r.status);return r.json();}
+          const account=await call('/api/v1/links/resolve-store?store_name='+store);
+          if(account.status!=='success'||account.store_name!==store||!account.promoter_id)throw Error('Loja divergente');
+          const body=await call('/api/v1/links/bulk',{store_name:store,navigation_ids:codes,utm_campaign:'maisbarato_catalogo_piloto_20261217',utm_source:'whatsapp'});
+          if(String(body.promoter_id)!==String(account.promoter_id)||body.store_name!==store||!Array.isArray(body.links))throw Error('Resposta divergente');
+          for(const x of body.links){const code=String(x.navigation_id);if(!codes.includes(code)||String(x.promoter_id)!==String(account.promoter_id))continue;const fields={};
+          for(const k of Object.keys(x)){const v=x[k];if(/price|discount|available|stock|availability|seller|payment|title|product_name|condition|status/i.test(k)&&(typeof v==='boolean'||typeof v==='number'||(typeof v==='string'&&v.length<=180&&!v.includes('http'))||v===null))fields[k]=v;}
+          let link=null;try{const u=new URL(x.affiliate_url),d=new URL(x.canonical_product_url);if(u.protocol==='https:'&&u.hostname==='magazineluiza.onelink.me'&&!u.username&&!u.password&&!u.port&&d.protocol==='https:'&&d.hostname==='www.magazineluiza.com.br'&&d.pathname.split('/').includes(code))link=u.href;}catch{}
+          console.log('MAGALU_ITEM '+JSON.stringify({code,keys:Object.keys(x),fields,link}));}
+          JS
