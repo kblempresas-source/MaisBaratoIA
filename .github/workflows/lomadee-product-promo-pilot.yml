@@ -31,7 +31,12 @@ jobs:
           const ch=await get(api+'/affiliate/channels',{headers});if(!ch.data?.some(x=>x.id===channel&&x.active===true))throw Error('Canal inativo');
           const u=new URL(api+'/affiliate/products');for(const [k,v] of Object.entries({organizationIds:org,search:'Salto em Chamas',limit:'50',isAvailable:'true'}))u.searchParams.set(k,v);
           const result=await get(u,{headers});
-          const matches=result.data?.filter(p=>p.organizationId===org&&p.url===dest&&p.name==='Pista para miniveículos Homem-Aranha - Salto em Chamas'&&p.available===true&&p.options?.filter(o=>o.available===true&&o.pricing?.length===1&&o.pricing[0].price===49.99&&o.pricing[0].listPrice===59.99).length===1);
+          const sameUrl=p=>{try{const u=new URL(p.url);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&u.origin+u.pathname===dest;}catch{return false;}};
+          const sameName=p=>String(p.name||'').normalize('NFC').trim()==='Pista para miniveículos Homem-Aranha - Salto em Chamas';
+          const identity=(result.data||[]).filter(p=>p.organizationId===org&&sameUrl(p)&&sameName(p));
+          const valid=identity.flatMap(p=>p.available===true?(p.options||[]).filter(o=>o.available===true&&o.pricing?.length===1&&o.pricing[0].price===49.99&&o.pricing[0].listPrice===59.99).map(o=>({p,o})):[]);
+          console.log('CONFERENCIA '+JSON.stringify({identity:identity.length,availableProducts:identity.filter(p=>p.available===true).length,matchingVariants:valid.length}));
+          const matches=valid.length===1?[valid[0].p]:[];
           if(matches?.length!==1)throw Error('Preço ou variante divergente, nenhum POST');
           const r=await fetch(dest,{redirect:'error',signal:AbortSignal.timeout(15000)});const ok=r.ok;await r.body?.cancel();if(!ok)throw Error('Página pública indisponível, nenhum POST');
           console.log('PRODUTO_PROMO '+JSON.stringify({title:matches[0].name,current:49.99,reference:59.99,availableInCatalog:true,merchantPromotionSource:'https://www.candide.com.br/oferta/produtos?map=oferta,category-1&page=12',productUrl:dest}));
