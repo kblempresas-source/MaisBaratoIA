@@ -120,6 +120,13 @@ export const communityArt=Object.freeze({
     "alt": "Caixa de presente turquesa",
     "position": "center"
   },
+  "cursos-produtos-digitais": {
+    "id": 4492189,
+    "source": "https://www.pexels.com/photo/focused-woman-using-laptop-while-attending-online-webinar-4492189/",
+    "color": "#77d9bd",
+    "alt": "Estudo online com notebook e material de anotações",
+    "position": "center"
+  },
   "religioso": {
     "id": 4330070,
     "source": "https://www.pexels.com/photo/a-bible-with-wooden-cross-4330070/",
