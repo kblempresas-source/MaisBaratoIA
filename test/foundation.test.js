@@ -539,3 +539,31 @@ test('Cobertura diária: nove filtros Shopee ampliados sem alterar convites, cri
  const rows=await dailyCoverage(f.env.DB,[],now);assert.equal(rows.length,11);assert.equal(rows.filter(x=>x.launch).reduce((n,r)=>n+r.target,0),18);assert.ok(rows.every(r=>r.confirmed===0&&r.missing===2));
  assert.match(await(await f.call('/admin/priority',{},f.admin)).text(),/Abastecimento diário dos grupos/);
 });
+
+import {prepareDailyDrafts,lookupDailyLomadee} from '../src/daily-desk.js';
+test('Preparação diária sem histórico e sem envio, respeita elegibilidade e filtros de grupo',async()=>{
+ const f=fixture(),now=new Date('2026-12-17T15:00:00Z'),invite='https://chat.whatsapp.com/fixture-only-1234';
+ f.sqlite.prepare("UPDATE communities SET status='active',invite_verified=1,admins_confirmed=1,invite_url=?,provider_filter='magalu,lomadee',category_include='',min_score=75 WHERE slug IN ('casa-utilidades','premium')").run(invite);
+ const groups=f.sqlite.prepare("SELECT * FROM communities WHERE status='active'").all();
+ const line=['magalu','Jogo de panelas 10 peças','Loja teste','https://www.magazineluiza.com.br/panela/p/12345/ud/pan/','https://magazineluiza.onelink.me/589508454/abc12345','99,90','129,90','Oferta oficial','Pagamento à vista'].join('\t');
+ const form=new URLSearchParams({rows:line,attested:'on'});
+ const drafts=prepareDailyDrafts(form,groups,now);
+ assert.deepEqual(drafts[0].groups,['casa-utilidades']);
+ assert.match(drafts[0].draft,/Promoção informada pela loja/);
+ assert.match(drafts[0].draft,/Publicidade/);
+ assert.throws(()=>prepareDailyDrafts(new URLSearchParams({rows:line}),groups,now));
+ assert.throws(()=>prepareDailyDrafts(new URLSearchParams({rows:line.replace('129,90','99,90'),attested:'on'}),groups,now));
+ assert.throws(()=>prepareDailyDrafts(new URLSearchParams({rows:line.replace('Oferta oficial','Cupom promocional'),attested:'on'}),groups,now));
+ assert.equal((await f.call('/admin/daily-desk')).status,403);
+ assert.equal((await f.post('/admin/daily-desk',{mode:'draft',rows:line,attested:'on'})).status,200);
+ assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM price_observations').get().n,0);
+ assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM assisted_publications').get().n,0);
+});
+test('Busca diária Lomadee: escopo e unidades confirmados, não grava catálogo nem apresenta sinal como oferta',async()=>{
+ const f=fixture(),env={...f.env,APP_ENV:'production',LOMADEE_API_KEY:'fixture',LOMADEE_APPROVED_ORGANIZATIONS:'org',LOMADEE_PRICE_UNITS:'{"org":"brl"}'};
+ const body={data:[{id:'p',organizationId:'org',name:'Panela 3L',available:true,options:[{id:'v',available:true,seller:'Marca',categories:['Casa'],pricing:[{price:10,listPrice:20}]}]}]};
+ let n=0;const fake=async url=>{n++;assert.equal(new URL(url).searchParams.get('organizationIds'),'org');return Response.json(body);};
+ const rows=await lookupDailyLomadee(env,'panela',new Date(),fake);
+ assert.equal(n,1);assert.equal(rows[0].price,1000);assert.equal(rows[0].signal.reference_cents,2000);
+ assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM price_observations').get().n,0);
+});
