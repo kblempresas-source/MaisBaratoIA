@@ -1,5 +1,9 @@
 # Estado atual
 
+## Produção 0.27.0 — 17/12/2026
+Deploy [50093507729](https://github.com/kblempresas-source/MaisBaratoIA/actions/runs/50093507729), SHA c5d0a7958ce05edf411d4818f89682d62e8d948a: testes essenciais, migração 0018, atualização Worker e smoke remoto aprovados. CI [50093186392](https://github.com/kblempresas-source/MaisBaratoIA/actions/runs/50093186392) integralmente aprovado, 69/69 testes Node. Vinculação das 12 marcas iniciada; resultado final pendente. Não repetir implantação. Nenhuma ativação de coleta, publicação ou geração de links comerciais. Próximo: revisar permissões e escopo, validar captura assistida real e primeira oferta.
+
+
 ## Entrega híbrida 0.27.0 — 17/12/2026
 Titular aprovou D21. Código em feat/bloco-a-fundacao: migração 0018_hybrid_integrations.sql pré-cadastra 12 marcas; três unidades BRL registradas como evidência amostral, nove pendentes. Central Integrações exibe métodos por provedor e separa vínculo de canal, unidade amostral e escopo configurado. Captura assistida sem API por formulário: reais explícitos, identidade/variante, fonte HTTPS pública sem parâmetros, confirmação humana de estoque, origem e condições; usa importBatch e os gates já existentes, não busca URL, não gera link automaticamente. Dev permanece simulado. Script register-lomadee-brands.mjs resolve em lote IDs e canal ativo na API oficial e grava somente o cadastro no D1, com falha fechada por identidade ambígua; não liga flags, não altera políticas ou convites, não coleta catálogo. Testes novos de captura, migração e rota. CI da revisão final e implantação a conferir; produção anterior confirmada 0.26.0. Faltam permissões externas efetivas, ativação de escopo/unidade, captura real de portal e fila/envio assistido real; não repetir consulta de 586 variantes. 
 
