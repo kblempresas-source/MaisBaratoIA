@@ -1,5 +1,9 @@
 # MaisBarato IA — contexto de retomada
 
+## Classificação própria Lomadee — 17/12/2026 11:21 MS
+Decisão vigente substitui descarte de categoria ausente: classificar internamente por termos concretos do título, preservando categoria original, origem e evidência na observação. Diagnóstico 50087066594: 300 produtos / 586 opções, 238 variantes disponíveis classificadas (UP Kids 150, Brinox 35, Candide 34, Toymania 19); 35 variantes Brinox normalizáveis com unidade BRL já conferida. Exemplo panela de pressão 3L Vanilla R$168,41 (preço de catálogo, não desconto comprovado). Não presumir conversão das outras marcas. Teste inicial detectou singular 'cupom' fora da regex; corrigido e teste de regressão incluído em a1c1edc20d57050d3b87d303a011622a41701689. Dados da amostra não importados no D1. Release 0.26.0, migração 0017, execução 50087315133; CI foundation aprovado, confirmação de deploy a registrar. Coleta real ainda requer configuração de escopo/unidade e política, link autorizado, evidência de qualidade e fluxo de envio real; nenhuma publicação comercial realizada.
+
+
 ## Revisão de categoria — decisão vigente
 Titular revogou descarte automático de produtos sem categoria. Classificador interno determinístico por termos concretos do título, conserva categoria original e evidência da classificação em cada observação (migração 0017). Produtos físicos reconhecíveis podem entrar no radar mesmo sem categoria do fornecedor; serviços, campanhas genéricas e ambiguidade permanecem bloqueados. Segmento interno respeita filtros personalizados e só habilita fallback no grupo correspondente. Não confundir categoria inferida com dado do fornecedor, nem atribuir avaliações/qualidade/desconto sem prova. Unidade por organização e permissões continuam exigidas. CI e produção a conferir.
 
