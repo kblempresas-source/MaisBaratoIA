@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Testes essenciais (0.43.1 — remoção de hero, introdução e busca da landing)
+      - name: Testes essenciais (0.43.1 — indicador flutuante de rolagem na landing)
         run: npm run check && npm test
       - name: Validar runtime local antes da migração remota
         env:
