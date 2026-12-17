@@ -4,6 +4,7 @@ import {localParts,publicEligible,escapeHtml as e} from './domain.js';
 const all=async(db,s,...p)=>(await db.prepare(s).bind(...p).all()).results;
 const run=(db,s,...p)=>db.prepare(s).bind(...p).run();
 const first=(db,s,...p)=>db.prepare(s).bind(...p).first();
+const providerFailure=err=>({ads:[],stats:{state:'provider_error',reason:/^HTTP \d{3}$/.test(err?.message||'')?err.message:/illegal invocation/i.test(err?.message||'')?'invalid_fetch_receiver':/canal/i.test(err?.message||'')?'channel_unconfirmed':err?.name==='TimeoutError'?'timeout':err?.name==='TypeError'?'type_error':'other'}});
 const hash=async text=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text)))).map(n=>n.toString(16).padStart(2,'0')).join('');
 export async function autoAdRows(db,now=new Date()){
  return all(db,'SELECT provider,title,price_cents,reference_cents,groups_json,payload,expires_at FROM auto_ads WHERE expires_at>? ORDER BY created_at DESC,title',now.toISOString());
@@ -28,10 +29,10 @@ export async function autoAdCycle(env,now=new Date(),fetcher=fetch,pause,researc
   const existing=await all(db,'SELECT source_url FROM auto_ads WHERE expires_at>?',at);
   const remaining=Object.fromEntries(groups.map(g=>[g.slug,Math.min(3,g.daily_limit)]));
   for(const row of prior){for(const slug of JSON.parse(row.groups_json))remaining[slug]=Math.max(0,(remaining[slug]||0)-1);}
-  if(!Object.values(remaining).some(x=>x>0)){await run(db,"UPDATE auto_ad_runs SET state='done' WHERE slot=?",slot);return {state:'done',count:0};}
+  if(!Object.values(remaining).some(x=>x>0)){await run(db,"UPDATE auto_ad_runs SET state='done' WHERE slot=?",slot);return {state:'done',count:0,stats:{eligibleGroups:groups.length,remainingSlots:0}};}
   const pageNo=1+Math.floor(local.minute/120)%3,priorHashes=new Set(prior.map(r=>r.product_hash));
-  const result=!researchOnly&&env.LOMADEE_API_KEY?await huntCatalog({key:env.LOMADEE_API_KEY,brands,groups,limit:6,now,fetcher,...(pause?{pause}:{}),pageNo,excluded:new Set(existing.map(x=>x.source_url)),remaining,isExcluded:async u=>priorHashes.has(await hash('lomadee|'+u))}).catch(()=>({ads:[],stats:{state:'provider_error'}})):{ads:[],stats:{state:'disabled'}};
-  const magalu=await huntMagalu({env,groups,remaining,now,fetcher,limit:6,isExcluded:async code=>priorHashes.has(await hash('magalu|'+code)),reserve:async code=>{const digest=await hash('magalu|'+code);const lock=await run(db,'INSERT OR IGNORE INTO magalu_auto_requests(day,code_hash,requested_at) VALUES(?,?,?)',day,digest,at);return lock.meta.changes===1;}}).catch(()=>({ads:[],stats:{state:'provider_error'}}));
+  const result=!researchOnly&&env.LOMADEE_API_KEY?await huntCatalog({key:env.LOMADEE_API_KEY,brands,groups,limit:6,now,fetcher,...(pause?{pause}:{}),pageNo,excluded:new Set(existing.map(x=>x.source_url)),remaining,isExcluded:async u=>priorHashes.has(await hash('lomadee|'+u))}).catch(providerFailure):{ads:[],stats:{state:'disabled'}};
+  const magalu=await huntMagalu({env,groups,remaining,now,fetcher,limit:6,isExcluded:async code=>priorHashes.has(await hash('magalu|'+code)),reserve:async code=>{const digest=await hash('magalu|'+code);const lock=await run(db,'INSERT OR IGNORE INTO magalu_auto_requests(day,code_hash,requested_at) VALUES(?,?,?)',day,digest,at);return lock.meta.changes===1;}}).catch(providerFailure);
   let count=0;
   for(const ad of [...result.ads,...magalu.ads]){
    const digest=await hash(ad.provider+'|'+(ad.code||ad.url)),id=crypto.randomUUID(),g=JSON.stringify(ad.groups);
@@ -40,7 +41,7 @@ export async function autoAdCycle(env,now=new Date(),fetcher=fetch,pause,researc
    count+=res[1].meta.changes;
   }
   await run(db,"UPDATE auto_ad_runs SET state='done',count=? WHERE slot=?",count,slot);
-  return {state:'done',count,stats:{lomadee:result.stats,magalu:magalu.stats}};
+  return {state:'done',count,stats:{eligibleGroups:groups.length,eligibleBrands:brands.length,lomadee:result.stats,magalu:magalu.stats}};
  }catch{await run(db,"UPDATE auto_ad_runs SET state='failed' WHERE slot=?",slot);return {state:'failed',count:0};}
 }
 export function autoAdPanel(rows,groups,enabled,magaluEnabled=false){
