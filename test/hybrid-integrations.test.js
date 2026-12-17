@@ -19,7 +19,7 @@ test('cadastro das 12 marcas é idempotente e não autoriza coleta comercial',as
  const DB={prepare:s=>({bind:()=>({all:async()=>({results:db.prepare(s).all()})})})};
  const d=await hybridData({DB});assert.equal(d.brands.length,12);assert.equal(d.brands.filter(x=>x.sampleUnit==='brl').length,3);
  assert.equal(d.brands.filter(x=>x.scopeApproved||x.channelMatched||x.unitConfigured).length,0);
- assert.equal(integrationMethods().length,5);db.close();
+ assert.equal(integrationMethods().length,6);db.close();
 });
 
 test('cadastro vinculado configura 12 IDs e três unidades sem ligar flags',async()=>{
