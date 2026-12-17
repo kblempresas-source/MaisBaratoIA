@@ -37,7 +37,7 @@ export function magaluCommercialPrice(item){
  for(const k of ['price','price_to','product_price'])if(item[k]!=null&&cents(item[k])!==current)return null;
  if(item.price_from!=null&&cents(item.price_from)!==reference)return null;
  const pct=(reference-current)/reference*100;
- if(typeof item.discount_pct!=='number'||!Number.isFinite(item.discount_pct)||Math.abs(item.discount_pct-pct)>0.2)return null;
+ if(typeof item.discount_pct!=='number'||!Number.isFinite(item.discount_pct)||Math.abs(item.discount_pct-pct)>(Number.isInteger(item.discount_pct)?0.51:0.2))return null;
  return {current,reference};
 }
 export function normalizeMagaluBatch(body,codes,account,hosts){
