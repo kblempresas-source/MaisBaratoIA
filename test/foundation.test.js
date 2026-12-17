@@ -6,7 +6,7 @@ import {inviteUrl,inWindow,publicEligible,campaignKey} from '../src/domain.js';
 import worker from '../src/worker.js';
 function fixture(){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');
- for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql','0010_review_queue.sql','0011_commercial_priority.sql','0012_lomadee_api.sql','0013_lomadee_reconciliation.sql','0014_admin_sessions.sql','0015_site_settings.sql','0016_religious_community.sql','0017_category_provenance.sql','0018_hybrid_integrations.sql','0019_assisted_publication.sql','0020_offer_economics.sql','0021_external_price_checks.sql','0022_platform_promotions.sql','0023_magalu_batches.sql','0024_digital_community.sql','0025_hotmart_provider.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
+ for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql','0010_review_queue.sql','0011_commercial_priority.sql','0012_lomadee_api.sql','0013_lomadee_reconciliation.sql','0014_admin_sessions.sql','0015_site_settings.sql','0016_religious_community.sql','0017_category_provenance.sql','0018_hybrid_integrations.sql','0019_assisted_publication.sql','0020_offer_economics.sql','0021_external_price_checks.sql','0022_platform_promotions.sql','0023_magalu_batches.sql','0024_digital_community.sql','0025_hotmart_provider.sql','0026_hotmart_candidates.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
  const prepare=sql=>({bind(...args){return {first:async()=>sqlite.prepare(sql).get(...args)??null,all:async()=>({results:sqlite.prepare(sql).all(...args)}),run:async()=>({meta:{changes:sqlite.prepare(sql).run(...args).changes}})};}});
  const DB={prepare,async batch(stmts){sqlite.exec('BEGIN');try{const out=[];for(const s of stmts)out.push(await s.run());sqlite.exec('COMMIT');return out;}catch(e){sqlite.exec('ROLLBACK');throw e;}}};
  const env={DB,APP_ENV:'dev',AUTH_MODE:'access',ACCESS_AUD:'test-aud',ADMIN_EMAILS:'admin@example.test'};
@@ -490,4 +490,21 @@ test('Hotmart: cadastro, política inativa e módulo físico bloqueado',async()=
  assert.match(await(await f.call('/admin/integrations',{},f.admin)).text(),/hotmart/);
  f.sqlite.exec("UPDATE providers SET notes='Configuração do titular' WHERE slug='hotmart'");f.sqlite.exec(readFileSync(new URL('../migrations/0025_hotmart_provider.sql',import.meta.url),'utf8'));assert.equal(f.sqlite.prepare("SELECT notes FROM providers WHERE slug='hotmart'").get().notes,'Configuração do titular');
  const result=await f.post('/admin/integrations/assisted',{provider:'hotmart',external_id:'12345',variant:'curso',title:'Curso online',category:'Cursos',merchant:'Produtor',condition:'new',source_url:'https://hotmart.com/pt-br/marketplace/produtos/curso',price_brl:'99,90',available:'on',attested:'on'});assert.notEqual(result.status,303);assert.equal(f.sqlite.prepare("SELECT COUNT(*) n FROM listings WHERE provider='hotmart'").get().n,0);
+});
+
+import {digitalCandidate,digitalDraft,hotmartLink,saveDigitalCandidate,hotmartData} from '../src/hotmart.js';
+test('Hotmart: produto digital, promoção, pagamento único e link próprio preservado',async()=>{
+ const f=fixture(),now=new Date('2026-12-17T15:00:00Z');
+ const input={title:'Curso de planilhas',producer:'Produtor teste',format:'Curso online',offer_code:'abc123',source_url:'https://hotmart.com/pt-br/marketplace/produtos/curso',hotlink:'https://go.hotmart.com/A12345678B?src=fixture',price_brl:'99,90',reference_brl:'129,90',promotion:'Oferta oficial',refund_days:'7',payment_mode:'one_time',access:'Acesso por 12 meses',conditions:'Pagamento à vista',evidence:'Fixture: promoção e conteúdo conferidos',attested:'on'};
+ const form=new URLSearchParams(input),c=digitalCandidate(form,now);assert.equal(c.price,9990);assert.equal(c.link,input.hotlink);assert.doesNotMatch(digitalDraft(c),/frete|estoque/i);assert.match(digitalDraft(c),/Publicidade/);
+ assert.equal(hotmartLink('https://pay.hotmart.com/A12345678B'),null);assert.equal(hotmartLink('https://go.hotmart.com.example.test/A12345678B'),null);
+ assert.throws(()=>digitalCandidate(new URLSearchParams({...input,payment_mode:'subscription'}),now));assert.throws(()=>digitalCandidate(new URLSearchParams({...input,reference_brl:'99,90'}),now));
+ assert.throws(()=>digitalCandidate(new URLSearchParams({...input,title:'Lucro garantido'}),now));
+ assert.equal((await f.call('/admin/hotmart')).status,403);assert.match(await(await f.call('/admin/hotmart',{},f.admin)).text(),/Hotmart — produtos digitais/);
+ await assert.rejects(saveDigitalCandidate(f.env,form,'admin',now));const env={...f.env,APP_ENV:'production',COMMERCIAL_ENABLED:'true',HOTMART_ENABLED:'true'};
+ await assert.rejects(saveDigitalCandidate(env,form,'admin',now));
+ f.sqlite.exec("UPDATE provider_policies SET catalog=1,links=1,history_allowed=1,channel_allowed=1,retention_days=10,verified_at='2026-12-17',evidence='fixture',affiliate_hosts='go.hotmart.com' WHERE provider='hotmart'");
+ await saveDigitalCandidate(env,form,'admin',now);await saveDigitalCandidate(env,form,'admin',now);
+ assert.equal((await hotmartData(f.env.DB,now)).rows.length,1);assert.equal((await hotmartData(f.env.DB,new Date(now.getTime()+6*3600000))).rows.length,0);
+ assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM publication_jobs').get().n,0);assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM listings').get().n,0);
 });
