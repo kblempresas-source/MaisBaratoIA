@@ -6,7 +6,7 @@ import {inviteUrl,inWindow,publicEligible,campaignKey} from '../src/domain.js';
 import worker from '../src/worker.js';
 function fixture(){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');
- for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql','0010_review_queue.sql','0011_commercial_priority.sql','0012_lomadee_api.sql','0013_lomadee_reconciliation.sql','0014_admin_sessions.sql','0015_site_settings.sql','0016_religious_community.sql','0017_category_provenance.sql','0018_hybrid_integrations.sql','0019_assisted_publication.sql','0020_offer_economics.sql','0021_external_price_checks.sql','0022_platform_promotions.sql','0023_magalu_batches.sql','0024_digital_community.sql','0025_hotmart_provider.sql','0026_hotmart_candidates.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
+ for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql','0010_review_queue.sql','0011_commercial_priority.sql','0012_lomadee_api.sql','0013_lomadee_reconciliation.sql','0014_admin_sessions.sql','0015_site_settings.sql','0016_religious_community.sql','0017_category_provenance.sql','0018_hybrid_integrations.sql','0019_assisted_publication.sql','0020_offer_economics.sql','0021_external_price_checks.sql','0022_platform_promotions.sql','0023_magalu_batches.sql','0024_digital_community.sql','0025_hotmart_provider.sql','0026_hotmart_candidates.sql','0027_daily_supplier_coverage.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
  const prepare=sql=>({bind(...args){return {first:async()=>sqlite.prepare(sql).get(...args)??null,all:async()=>({results:sqlite.prepare(sql).all(...args)}),run:async()=>({meta:{changes:sqlite.prepare(sql).run(...args).changes}})};}});
  const DB={prepare,async batch(stmts){sqlite.exec('BEGIN');try{const out=[];for(const s of stmts)out.push(await s.run());sqlite.exec('COMMIT');return out;}catch(e){sqlite.exec('ROLLBACK');throw e;}}};
  const env={DB,APP_ENV:'dev',AUTH_MODE:'access',ACCESS_AUD:'test-aud',ADMIN_EMAILS:'admin@example.test'};
@@ -524,4 +524,18 @@ test('Lomadee campanhas: apenas marca, período e canal exatos, sem persistir ne
  await assert.rejects(readLomadeeCampaigns({...env,LOMADEE_CAMPAIGNS_ENABLED:'false'},form,now,fake));assert.equal(calls,0);
  assert.equal((await readLomadeeCampaigns(env,form,now,fake)).length,1);assert.equal(calls,1);
  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM publication_jobs').get().n,0);
+});
+
+import {dailyCoverage,launchGroups} from '../src/daily-coverage.js';
+test('Cobertura diária: nove filtros Shopee ampliados sem alterar convites, critérios ou demais grupos',async()=>{
+ const f=fixture(),now=new Date('2026-12-17T15:00:00Z'),invite='https://chat.whatsapp.com/fixture-only-1234';
+ const update=f.sqlite.prepare("UPDATE communities SET status='active',invite_verified=1,admins_confirmed=1,invite_url=?,provider_filter=? WHERE slug=?");
+ for(const slug of launchGroups)update.run(invite,'shopee',slug);
+ update.run(invite,'lomadee,shopee','religioso');update.run(invite,'','cursos-produtos-digitais');
+ const sql=readFileSync(new URL('../migrations/0027_daily_supplier_coverage.sql',import.meta.url),'utf8');f.sqlite.exec(sql);f.sqlite.exec(sql);
+ assert.equal(f.sqlite.prepare("SELECT COUNT(*) n FROM communities WHERE provider_filter='lomadee,magalu,shopee'").get().n,9);
+ assert.equal(f.sqlite.prepare("SELECT provider_filter FROM communities WHERE slug='religioso'").get().provider_filter,'lomadee,shopee');
+ assert.equal(f.sqlite.prepare("SELECT invite_url FROM communities WHERE slug='casa-utilidades'").get().invite_url,invite);
+ const rows=await dailyCoverage(f.env.DB,[],now);assert.equal(rows.length,11);assert.equal(rows.filter(x=>x.launch).reduce((n,r)=>n+r.target,0),18);assert.ok(rows.every(r=>r.confirmed===0&&r.missing===2));
+ assert.match(await(await f.call('/admin/priority',{},f.admin)).text(),/Abastecimento diário dos grupos/);
 });
