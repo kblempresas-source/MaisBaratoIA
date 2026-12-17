@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Testes essenciais (0.39.0 — cobertura dos nove grupos)
+      - name: Testes essenciais (0.40.0 — preparação diária direta)
         run: npm run check && npm test
       - name: Validar runtime local antes da migração remota
         env:
