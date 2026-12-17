@@ -9,7 +9,7 @@ export async function storeObservation(db,form,{actor,simulation=false,now=new D
  if(!simulation&&v.provider==='lomadee'&&!lomadeePhysical(v.title,v.category))throw Error('Produto Lomadee inválido: serviço, desconto genérico ou categoria não confirmada');
  // Recompute internal classification rather than trusting imported category metadata.
  const original=(form.get('category_original')||'').slice(0,400);const source=form.get('category_source');
- const derived=v.provider==='lomadee'&&source==='title_rule'?classifyLomadee(v.title,original.split(' > ').filter(Boolean)):null;
+ const derived=source==='title_rule'?classifyLomadee(v.title,original.split(' > ').filter(Boolean)):null;
  if(source==='title_rule'&&(!derived||derived.category!==v.category))throw Error('Classificação inválida');
  Object.assign(v,{category_original:original,category_source:derived?'title_rule':source==='provider'?'provider':'manual',classification_evidence:derived?.classification_evidence||((form.get('classification_evidence')||'').slice(0,400)),category_segment:derived?.segment||''});
  const gtin=form.get('gtin')?gtinKey(form.get('gtin')):null;if(form.get('gtin')&&!gtin)throw Error('GTIN inválido');
