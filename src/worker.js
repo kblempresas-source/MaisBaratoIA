@@ -13,6 +13,7 @@ import {requireLomadeeOrganization} from './lomadee-scope.js';
 import {generateDraft} from './ai.js';
 import {providerPage} from './provider-view.js';
 import {assistedOffer,hybridData,resolveLomadeeRegistry} from './hybrid-integrations.js';
+import {saveExternalCheck} from './external-research.js';
 import {saveOfferEvidence} from './offer-economics.js';
 import {mercadoLivreOffer,mercadoLivreData,mercadoLivrePage} from './mercado-livre.js';
 import {enqueueAssisted,assistedAction,assistedRows,assistedPage} from './assisted-publication.js';
@@ -119,7 +120,8 @@ async function admin(req,env,ctx,url){
  if(p.startsWith('/admin/lomadee/')){try{if(p==='/admin/lomadee/rule')return await saveStatusRule(db,f,actor)?redirect('/admin/lomadee'):error('Regra duplicada ou alterada.',409);if(p==='/admin/lomadee/reconcile'){const r=await reconcileLomadee(env,[f.get('order_key')],actor);return html(page('Conciliação Lomadee','<h1>Resultado</h1><p>Novos eventos: '+r.imported+' · Duplicados: '+r.duplicates+' · Ignorados: '+r.skipped+' · Conflitos: '+r.conflicts+'</p><a href="/admin/lomadee">Voltar</a>',{admin:true}));}if(p==='/admin/lomadee/link'){await generateLomadeeLink(env,f,actor);return redirect('/admin/lomadee');}if(p==='/admin/lomadee/orders'){const r=await syncLomadeeOrders(env,f,actor);return html(page('Pedidos Lomadee','<h1>Consulta concluída</h1><p>Registros: '+r.count+' · Página '+r.page+' de '+r.totalPages+'</p>'+(r.reconciliation?'<p>Conciliação: '+e(JSON.stringify(r.reconciliation))+'</p>':'')+'<a href="/admin/lomadee">Voltar</a>',{admin:true}));}return error('Página não encontrada.',404);}catch(e){return error(/inválid|Confirme|desativada|janela|Falha|Limite/.test(e.message)?e.message:'Não foi possível consultar.',400);}}
  if(p.startsWith('/admin/integrations/')){try{
   const action=p.slice('/admin/integrations/'.length);let message='Registro salvo.';
-  if(action==='economics'){if(env.APP_ENV!=='production')throw Error('Confirme ambiente de produção');await saveOfferEvidence(db,f,actor);return redirect('/admin/radar');}
+  if(action==='external-check'){if(env.APP_ENV!=='production')throw Error('Confirme ambiente de produção');await saveExternalCheck(db,f,actor);return redirect('/admin/radar');}
+  else if(action==='economics'){if(env.APP_ENV!=='production')throw Error('Confirme ambiente de produção');await saveOfferEvidence(db,f,actor);return redirect('/admin/radar');}
   else if(action==='meli-capture'){const item=mercadoLivreOffer(f);await importBatch(db,item.provider,[item],{actor,simulation:env.APP_ENV!=='production',env});return redirect('/admin/mercado-livre');}
   else if(action==='meli-link'){if(f.get('attested')!=='on')throw Error('Confirme o link autorizado');const o=await first(db,"SELECT o.id FROM price_observations o JOIN listings l ON l.id=o.listing_id WHERE o.id=? AND l.provider='mercado-livre' AND o.evidence_kind='manual_authorized'",f.get('observation'));if(!o)throw Error('Observação inválida');await saveAffiliateLink(db,o.id,f.get('url'),f.get('source_ref'),actor,new Date(),env);return redirect('/admin/mercado-livre');}
   else if(action==='assisted'){const item=assistedOffer(f);const result=await importBatch(db,item.provider,[item],{actor,simulation:env.APP_ENV!=='production',env});message='Importados: '+result.imported+' · Duplicados: '+result.duplicates;}
@@ -192,7 +194,7 @@ export default {
   const url=new URL(req.url),p=url.pathname;
   try{
    if(['/', '/robots.txt','/sitemap.xml','/privacidade'].includes(p)||p.startsWith('/entrar/'))env=await publicEnvironment(env);
-   if(p==='/health'&&req.method==='GET'){if(!await first(env.DB,'SELECT id FROM settings WHERE id=1'))return error('Banco indisponível.',503);return new Response(JSON.stringify({ok:true,version:'0.30.0',commercial:false}),{headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});}
+   if(p==='/health'&&req.method==='GET'){if(!await first(env.DB,'SELECT id FROM settings WHERE id=1'))return error('Banco indisponível.',503);return new Response(JSON.stringify({ok:true,version:'0.31.0',commercial:false}),{headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});}
    if(p==='/robots.txt'&&req.method==='GET')return new Response(launchReady(env)?'User-agent: *\nDisallow: /admin\nDisallow: /api/\nDisallow: /entrar/\nSitemap: '+canonicalOrigin(env.PUBLIC_ORIGIN)+'/sitemap.xml\n':'User-agent: *\nDisallow: /\n',{headers:{'content-type':'text/plain; charset=utf-8'}});
    if(p==='/sitemap.xml'&&req.method==='GET')return launchReady(env)?new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>'+e(canonicalOrigin(env.PUBLIC_ORIGIN))+'/</loc></url></urlset>',{headers:{'content-type':'application/xml; charset=utf-8'}}):error('Não publicado.',404);
    if(p==='/favicon.svg'&&req.method==='GET')return new Response('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#12683a"/><path d="M14 43V21h7l11 13 11-13h7v22h-8V32l-10 11-10-11v11z" fill="#fff"/></svg>',{headers:{'content-type':'image/svg+xml','cache-control':'public,max-age=86400','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'"}});
