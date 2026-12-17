@@ -1,5 +1,9 @@
 # MaisBarato IA
 
+## Comece aqui — transferência para outra IA (17/12/2026)
+**[Documento canônico de transferência integral](docs/TRANSFERENCIA-IA.md)**. Produção 0.43.1 com hotfixes confirmada pelo [deploy 50143431550](https://github.com/kblempresas-source/MaisBaratoIA/actions/runs/50143431550). Último teste operacional às 15h52 ainda zero anúncios, anterior ao último hotfix. Não considerar Lomadee/Magalu concluídos. Branch operacional feat/bloco-a-fundacao; main desatualizada. Próximo passo: comprovar anúncios reais dos dois fornecedores no painel /admin/daily-desk. Checkpoints abaixo são históricos.
+
+
 ## Checkpoint operacional vigente — 0.43.1 (17/12/2026)
 A versão 0.43.1 foi publicada pelo [deploy 50140564737](https://github.com/kblempresas-source/MaisBaratoIA/actions/runs/50140564737), com 96 testes e smoke aprovados. Branch operacional `feat/bloco-a-fundacao`; `main` não representa o runtime atual. O [estado atual](docs/ESTADO-ATUAL.md) prevalece sobre entradas históricas abaixo. A prioridade é comprovar anúncios reais de Magalu e Lomadee no [painel de preparação](https://maisbarato-ia.kbl-empresas.workers.dev/admin/daily-desk), sem envio WhatsApp nem novos fornecedores. A consulta D1 às 15h44 MS ainda antecedia a primeira execução após o deploy; regularidade e persistência não comprovadas.
 
