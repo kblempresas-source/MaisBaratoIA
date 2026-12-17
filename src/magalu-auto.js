@@ -20,6 +20,16 @@ export function magaluFeedUrl(env){
  if(env.MAGALU_AUTO_ENABLED!=='true'||env.MAGALU_FEED_AUTHORIZED!=='true'||!env.MAGALU_OFFER_FEED_URL)return null;
  try{const u=new URL(env.MAGALU_OFFER_FEED_URL);if(u.protocol!=='https:'||u.username||u.password||u.port||u.hash||u.search||u.pathname==='/'||!u.hostname.includes('.')||/^\d|localhost|\.local$|\.internal$/.test(u.hostname))return null;return u.href;}catch{return null;}
 }
+export const researchUrl='https://raw.githubusercontent.com/kblempresas-source/MaisBaratoIA/feat/bloco-a-fundacao/data/magalu-research.json';
+export function normalizeMagaluResearch(body,now=new Date()){
+ if(!Array.isArray(body?.items)||body.items.length>10)throw Error('Pesquisa inválida');
+ const rows=[],seen=new Set();
+ for(const x of body.items){const code=magaluCode(x?.source_url),checked=Date.parse(x?.checked_at),reference=x?.reference_cents;
+  const seller=safeText(x?.seller_name,100);let u;try{u=new URL(x.source_url);}catch{continue;}
+  if(u.hostname!=='www.magazineluiza.com.br'||u.hash||[...u.searchParams.keys()].some(k=>k!=='seller_id')||u.searchParams.get('seller_id')!==x.seller_id||!code||code!==String(x.code||'').toLowerCase()||seen.has(code)||!id(x.seller_id)||!seller||x.purchase_button_seen!==true||x.page_indexed_today!==true||x.coupon_required!==false||x.condition!=='new'||x.payment_terms!=='Pix'||!cents(x.price_cents)||!cents(reference)||reference-x.price_cents<1000||(reference-x.price_cents)/reference<0.20||!Number.isFinite(checked)||checked>now.getTime()||checked<now.getTime()-45*60000)continue;
+  seen.add(code);rows.push({code,price:x.price_cents,reference,sellerId:x.seller_id,seller,terms:'Pagamento no Pix',expiry:new Date(checked+45*60000).toISOString(),research:true});
+ }return rows;
+}
 export function normalizeMagaluFeed(body,now=new Date()){
  if(!Array.isArray(body?.items)||body.items.length>100)throw Error('Formato de feed inválido');
  const seen=new Set(),rows=[];
@@ -42,12 +52,13 @@ export function magaluBatchAds(body,rows,account,groups,remaining,now=new Date()
   seen.add(code);
   const price=magaluCommercialPrice(x),title=safeText(x.title,180),dest=x.canonical_product_url;
   const link=magaluLinkForObservation(x.affiliate_url,dest,code);
-  if(!price||price.current!==row.price){stats.priceMismatch++;continue;}
+  if(!price||price.current!==row.price||(row.research&&price.reference!==row.reference)){stats.priceMismatch++;continue;}
   if(!link||magaluCode(dest)!==code||!title||Date.parse(row.expiry)<=now.getTime()||price.reference-price.current<1000||(price.reference-price.current)/price.reference<0.20){stats.rejected++;continue;}
   const u=new URL(dest),parts=u.pathname.split('/'),cat=cats[parts[parts.indexOf('p')+2]],cl=classifyLomadee(title,cat?[cat]:[]);
   if(!cl){stats.rejected++;continue;}
-  const ad=makeAd({provider:'magalu',title,merchant:row.seller,url:dest,price:price.current,reference:price.reference,category:cl.category,category_source:cl.category_source,category_original:cl.category_original,category_segment:cl.segment,expiry:row.expiry,terms:'Vendido por '+row.seller+'. '+row.terms+'; preço confirmado na API Magalu. Disponibilidade conforme fonte autorizada, sujeita a alteração.',link,basis:'catalog_reference'},groups,now);
+  const ad=makeAd({provider:'magalu',title,merchant:row.seller,url:dest,price:price.current,reference:price.reference,category:cl.category,category_source:cl.category_source,category_original:cl.category_original,category_segment:cl.segment,expiry:row.expiry,terms:'Vendido por '+row.seller+'. '+row.terms+'; preço confirmado na API Magalu. '+(row.research?'Opção de compra exibida na página pesquisada; estoque e entrega por CEP não confirmados.':'Disponibilidade conforme fonte autorizada, sujeita a alteração.'),link,basis:'catalog_reference'},groups,now);
   if(!ad)continue;
+  if(row.research)ad.draft=ad.draft.replace('Referência informada no catálogo:','Referência anunciada na página da loja:');
   ad.groups=ad.groups.filter(g=>(remaining[g]??3)>0);if(!ad.groups.length)continue;
   for(const g of ad.groups)remaining[g]=(remaining[g]??3)-1;
   ads.push({...ad,code});if(ads.length>=limit)break;
@@ -55,9 +66,9 @@ export function magaluBatchAds(body,rows,account,groups,remaining,now=new Date()
  return {ads,stats};
 }
 export async function huntMagalu({env,groups,remaining={},now=new Date(),fetcher=fetch,isExcluded=async()=>false,reserve=async()=>true,limit=6}){
- const feed=magaluFeedUrl(env);
- if(!feed)return {ads:[],stats:{state:'source_missing'}};
- const input=normalizeMagaluFeed(await json(fetcher,feed),now);
+ const feed=magaluFeedUrl(env),research=env.MAGALU_RESEARCH_ENABLED==='true';
+ if(!feed&&!research)return {ads:[],stats:{state:'source_missing'}};
+ const input=feed?normalizeMagaluFeed(await json(fetcher,feed),now):normalizeMagaluResearch(await json(fetcher,researchUrl+'?slot='+Math.floor(now.getTime()/300000)),now);
  const selected=[];
  for(const row of input){if(await isExcluded(row.code)||!await reserve(row.code))continue;selected.push(row);if(selected.length>=10)break;}
  if(!selected.length)return {ads:[],stats:{state:'no_current_candidates'}};
