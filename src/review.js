@@ -1,4 +1,5 @@
 import {radar} from './catalog.js';
+import {comparisonFor,appendComparison,comparisonCurrent} from './offer-comparison.js';
 import {verifiedHostUrl} from './providers.js';
 import {textField,integer,escapeHtml as e} from './domain.js';
 import {page} from './views.js';
@@ -8,8 +9,9 @@ export async function reviewData(db,oid,now=new Date()){
  const row=(await radar(db,now)).find(x=>x.o.id===oid);if(!row)return null;
  const [link,policy,reviews,groups]=await Promise.all([first(db,'SELECT * FROM affiliate_links WHERE observation_id=?',oid),first(db,'SELECT * FROM provider_policies WHERE provider=?',row.o.provider),all(db,'SELECT * FROM editorial_reviews WHERE observation_id=?',oid),all(db,"SELECT slug,name FROM communities WHERE status IN('active','draft') ORDER BY sort_order,slug")]);
  const href=link&&policy?.links&&policy?.channel_allowed&&policy?.verified_at?verifiedHostUrl(link.url,policy.affiliate_hosts):null;
- const draft=row.draft.replace(/\nRascunho interno[^\n]*$/,'')+(href?'\n'+href:'');
- return {...row,href,draft,reviews,communities:groups};
+ const comparison=await comparisonFor(db,row.o,now);
+ const draft=appendComparison(row.draft.replace(/\nRascunho interno[^\n]*$/,''),comparison)+(href?'\n'+href:'');
+ return {...row,href,draft,comparison,reviews,communities:groups};
 }
 export async function saveReview(db,f,actor,now=new Date()){
  const oid=textField(f.get('observation'),1,80,'Observação'),group=textField(f.get('community'),1,64,'Comunidade'),state=f.get('state');
@@ -19,6 +21,7 @@ export async function saveReview(db,f,actor,now=new Date()){
  if(state==='approved'){
   if(f.get('attested')!=='on'||!d.analysis.eligible||!d.groups.includes(group))throw Error('Confirme a revisão e elegibilidade da oferta');
   if(!d.analysis.simulation&&(!d.href||!content.includes(d.href)))throw Error('Confirme o link autorizado');
+  if(!comparisonCurrent(content,d.comparison))throw Error('Confirme a comparação atualizada de preços');
   if(d.o.caveats&&!content.includes(d.o.caveats))throw Error('Ressalva relevante ausente');
   if(!/comiss[aã]o/i.test(content)||!/preço.*(mudar|altera)/i.test(content))throw Error('Aviso de comissão e preço obrigatório');
  }

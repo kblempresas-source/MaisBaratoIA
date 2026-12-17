@@ -1,4 +1,5 @@
 import {radar} from './catalog.js';
+import {comparisonFor,comparisonCurrent} from './offer-comparison.js';
 import {inWindow,publicEligible,localParts} from './domain.js';
 const all=async(db,s,...p)=>(await db.prepare(s).bind(...p).all()).results;
 const first=(db,s,...p)=>db.prepare(s).bind(...p).first();
@@ -16,13 +17,14 @@ export async function enqueueSimulation(db,observationId,slug,env,now=new Date()
  if(expiry<=now)throw Error('Oportunidade expirada.');
  const review=await first(db,"SELECT version,content FROM editorial_reviews WHERE observation_id=? AND group_slug=? AND state='approved'",observationId,slug);
  if(!review||!review.content.startsWith('[SIMULAÇÃO — NÃO ENVIAR]'))throw Error('Revisão aprovada necessária.');
+ if(!comparisonCurrent(review.content,await comparisonFor(db,row.o,now)))throw Error('Comparação desatualizada.');
  const at=iso(now),id=crypto.randomUUID(),payload=review.content;
  // The WHERE checks versions inside the atomic insertion and bounds outstanding jobs. Confirmation is not real delivery.
  const stmt=db.prepare(`INSERT OR IGNORE INTO publication_jobs(id,observation_id,community_slug,community_version,settings_version,payload,not_before,expires_at,created_at,updated_at,review_version)
  SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM editorial_reviews WHERE observation_id=? AND group_slug=? AND state='approved' AND version=? AND content=?) AND EXISTS(SELECT 1 FROM communities WHERE slug=? AND version=? AND status='active' AND invite_verified=1 AND admins_confirmed=1)
  AND EXISTS(SELECT 1 FROM settings WHERE id=1 AND version=? AND enabled=1)
- AND NOT EXISTS(SELECT 1 FROM publication_jobs j JOIN price_observations p ON p.id=j.observation_id WHERE j.community_slug=? AND p.listing_id=? AND j.created_at>=? AND j.status NOT IN ('cancelled','expired'))
- AND (SELECT COUNT(*) FROM publication_jobs WHERE community_slug=? AND created_at>=? AND status NOT IN('cancelled','expired')) < ?`).bind(id,observationId,slug,g.version,s.version,payload,at,iso(expiry),at,at,review.version,observationId,slug,review.version,payload,slug,g.version,s.version,slug,row.o.listing_id,iso(new Date(now.getTime()-g.cooldown_hours*3600000)),slug,localDayStart(now),g.daily_limit);
+ AND NOT EXISTS(SELECT 1 FROM publication_jobs j JOIN price_observations p ON p.id=j.observation_id WHERE j.community_slug=? AND (p.listing_id=? OR EXISTS(SELECT 1 FROM equivalence_keys a JOIN equivalence_keys b ON a.equivalence_key=b.equivalence_key JOIN listings l ON l.id=a.listing_id JOIN listings k ON k.id=b.listing_id WHERE a.listing_id=p.listing_id AND b.listing_id=? AND l.condition=k.condition)) AND j.created_at>=? AND j.status NOT IN ('cancelled','expired'))
+ AND (SELECT COUNT(*) FROM publication_jobs WHERE community_slug=? AND created_at>=? AND status NOT IN('cancelled','expired')) < ?`).bind(id,observationId,slug,g.version,s.version,payload,at,iso(expiry),at,at,review.version,observationId,slug,review.version,payload,slug,g.version,s.version,slug,row.o.listing_id,row.o.listing_id,iso(new Date(now.getTime()-g.cooldown_hours*3600000)),slug,localDayStart(now),g.daily_limit);
  const r=await db.batch([stmt,event(db,id,'queued',at)]);
  return r[0].meta.changes===1?id:null;
 }
@@ -48,6 +50,8 @@ export async function claimSimulation(db,env,now=new Date(),deviceId=null){
   if(j.community_version!==j.current_version||j.settings_version!==s.version||!publicEligible({...j,status:j.group_status})){await run(db,"UPDATE publication_jobs SET status='cancelled',updated_at=? WHERE id=? AND status='queued'",at,j.id);continue;}
   const review=await first(db,"SELECT version,content FROM editorial_reviews WHERE observation_id=? AND group_slug=? AND state='approved'",j.observation_id,j.community_slug);
   if(!review||review.version!==j.review_version||review.content!==j.payload){await run(db,"UPDATE publication_jobs SET status='cancelled',updated_at=? WHERE id=? AND status='queued'",at,j.id);continue;}
+  const o=await first(db,'SELECT l.provider,l.merchant,l.condition,p.* FROM price_observations p JOIN listings l ON l.id=p.listing_id WHERE p.id=?',j.observation_id);
+  if(!o||!comparisonCurrent(j.payload,await comparisonFor(db,o,now))){await run(db,"UPDATE publication_jobs SET status='cancelled',updated_at=? WHERE id=? AND status='queued'",at,j.id);continue;}
   const rule={enabled:1,days_mask:j.days_mask??s.days_mask,start_minute:j.start_minute??s.start_minute,end_minute:j.end_minute??s.end_minute};if(!inWindow(rule,now))continue;
   const token=crypto.randomUUID(),leaseUntil=iso(new Date(now.getTime()+120000));
   const stmt=db.prepare(`UPDATE publication_jobs SET status='leased',lease_token=?,lease_until=?,lease_device=?,attempts=attempts+1,updated_at=? WHERE id=? AND status='queued' AND expires_at>?
@@ -67,6 +71,7 @@ export async function finishSimulation(db,{id,lease_token},env,now=new Date(),de
  const at=iso(now),s=await first(db,'SELECT * FROM settings WHERE id=1');
  const j=await first(db,"SELECT j.*,g.status group_status,g.invite_url,g.invite_verified,g.admins_confirmed,g.version current_version,g.days_mask,g.start_minute,g.end_minute FROM publication_jobs j JOIN communities g ON g.slug=j.community_slug WHERE j.id=?",id);
  if(!j||!s||!inWindow(s,now)||!publicEligible({...j,status:j.group_status})||!inWindow({enabled:1,days_mask:j.days_mask??s.days_mask,start_minute:j.start_minute??s.start_minute,end_minute:j.end_minute??s.end_minute},now))return false;
+ const o=await first(db,'SELECT l.provider,l.merchant,l.condition,p.* FROM price_observations p JOIN listings l ON l.id=p.listing_id WHERE p.id=?',j.observation_id);if(!o||!comparisonCurrent(j.payload,await comparisonFor(db,o,now)))return false;
  const stmt=db.prepare(`UPDATE publication_jobs SET status='confirmed',confirmed_at=?,updated_at=?,lease_token=NULL,lease_until=NULL WHERE id=? AND status='leased' AND transport='simulation' AND lease_token=? AND lease_until>? AND expires_at>? AND lease_device IS ?
  AND EXISTS(SELECT 1 FROM editorial_reviews r WHERE r.observation_id=publication_jobs.observation_id AND r.group_slug=publication_jobs.community_slug AND r.state='approved' AND r.version=publication_jobs.review_version AND r.content=publication_jobs.payload)
  AND (? IS NULL OR EXISTS(SELECT 1 FROM devices WHERE id=? AND state='active'))

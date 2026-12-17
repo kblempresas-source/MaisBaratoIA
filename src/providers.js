@@ -2,6 +2,8 @@ import {providerKeys,textField,integer,inWindow} from './domain.js';
 import {lomadeeOrganizations,requireLomadeeOrganization,directBrand} from './lomadee-scope.js';
 import {observationInput} from './intelligence.js';
 import {storeObservation} from './catalog.js';
+import {gtinKey} from './offer-comparison.js';
+import {lomadeePhysical} from './lomadee-product.js';
 const first=(db,s,...p)=>db.prepare(s).bind(...p).first();
 const all=async(db,s,...p)=>(await db.prepare(s).bind(...p).all()).results;
 const run=(db,s,...p)=>db.prepare(s).bind(...p).run();
@@ -23,15 +25,15 @@ function normalizedForm(item,provider,simulation,now){
  if(!item||typeof item!=='object'||Array.isArray(item))throw Error('Registro inválido');
  if(item.provider!==provider)throw Error('Provedor inválido');
  const form=new URLSearchParams();
- for(const k of ['external_id','variant','title','category','merchant','condition','source_ref','observed_at','price_cents','shipping_cents','coupon','expires_at','rating','review_count','seller_rating','facts','caveats','benefit_grade','benefit_evidence','feature_grade','feature_evidence']){
+ for(const k of ['external_id','variant','title','category','merchant','condition','source_ref','observed_at','price_cents','shipping_cents','coupon','expires_at','rating','review_count','seller_rating','facts','caveats','benefit_grade','benefit_evidence','feature_grade','feature_evidence','gtin']){
   const v=item[k];if(v!==undefined&&v!==null){if(typeof v!=='string'&&typeof v!=='number')throw Error('Campo inválido');form.set(k,String(v));}
  }
  form.set('provider',provider);form.set('evidence_kind',simulation?'simulation':'manual_authorized');if(item.available===true||item.available===1)form.set('available','on');if(![true,false,1,0].includes(item.available))throw Error('Estoque inválido');
- observationInput(form,{simulation,now});return form;
+ observationInput(form,{simulation,now});if(form.has('gtin')&&!gtinKey(form.get('gtin')))throw Error('GTIN inválido');return form;
 }
 export async function importBatch(db,provider,items,{actor,simulation,now=new Date(),env={}}){
  if(!providerKeys.includes(provider)||!Array.isArray(items)||items.length<1||items.length>20)throw Error('Lote inválido (1 a 20 registros)');
- if(!simulation){await requireHistoryPolicy(db,provider);if(provider==='lomadee')for(const item of items)requireLomadeeOrganization(env,item?.external_id,item?.merchant);}
+ if(!simulation){await requireHistoryPolicy(db,provider);if(provider==='lomadee')for(const item of items){requireLomadeeOrganization(env,item?.external_id,item?.merchant);if(!lomadeePhysical(item?.title,item?.category))throw Error('Produto Lomadee inválido: serviço, desconto genérico ou categoria não confirmada');}}
  // Validate every item before the first write. Individual observations remain immutable; duplicates are counted.
  const forms=items.map(item=>normalizedForm(item,provider,simulation,now));
  let imported=0,duplicates=0;
@@ -55,16 +57,18 @@ export function normalizeLomadee(body,now=new Date()){
    // The official schema defines prices in cents. Multiple pricing options are ambiguous, not collapsed to a minimum.
    const price=o.pricing[0]?.price;if(!Number.isSafeInteger(price)||price<1||price>100000000)continue;
    const cats=Array.isArray(o.categories)?o.categories.filter(c=>typeof c==='string'):[];const category=cats.at(-1)||'Não classificado';
+   if(!lomadeePhysical(p.name+' '+(typeof o.name==='string'?o.name:''),cats)||!lomadeePhysical(p.name,category))continue;
+   const gtin=gtinKey(o.ean)?String(o.ean).trim():undefined;
    // No inferred free shipping, ratings, seller trust, condition, or promotional discount.
-   result.push({provider:'lomadee',external_id:(p.organizationId+':'+p.id).slice(0,120),variant:String(o.id).slice(0,120),title:p.name.slice(0,180),category:category.slice(0,100),merchant:o.seller.slice(0,120),condition:'new',source_ref:('lomadee:catalog:'+p.organizationId+':'+p.id+':'+o.id).slice(0,300),observed_at:now.toISOString(),price_cents:price,shipping_cents:null,available:true,caveats:'Frete e condição não verificados; revisar antes de publicar.'});
+   result.push({provider:'lomadee',external_id:(p.organizationId+':'+p.id).slice(0,120),variant:String(o.id).slice(0,120),gtin,title:p.name.slice(0,180),category:category.slice(0,100),merchant:o.seller.slice(0,120),condition:'new',source_ref:('lomadee:catalog:'+p.organizationId+':'+p.id+':'+o.id).slice(0,300),observed_at:now.toISOString(),price_cents:price,shipping_cents:null,available:true,caveats:'Frete e condição não verificados; revisar antes de publicar.'});
   }
  }
  return result;
 }
-export async function searchLomadee(apiKey,query,fetcher=fetch,now=new Date()){
+export async function searchLomadee(apiKey,query,fetcher=fetch,now=new Date(),organizations=null){
  if(typeof apiKey!=='string'||!apiKey||apiKey.length>512)throw Error('provider_credentials_missing');
  query=textField(query,2,100,'Busca');
- const url=new URL('https://api.lomadee.com.br/affiliate/products');url.searchParams.set('search',query);url.searchParams.set('limit','10');url.searchParams.set('isAvailable','true');
+ const url=new URL('https://api.lomadee.com.br/affiliate/products');url.searchParams.set('search',query);url.searchParams.set('limit','10');url.searchParams.set('isAvailable','true');if(organizations?.size)url.searchParams.set('organizationIds',[...organizations].join(','));
  const res=await fetcher(url.toString(),{headers:{'x-api-key':apiKey,accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(12000)});
  return normalizeLomadee(await readJson(res),now);
 }
@@ -77,7 +81,7 @@ export async function runLomadee(db,env,query,actor,now=new Date(),fetcher=fetch
  query=textField(query,2,100,'Busca');const id=crypto.randomUUID(),at=now.toISOString();
  const r=await run(db,"INSERT INTO provider_runs(id,provider,query,started_at,status) SELECT ?,'lomadee',?,?,'running' WHERE NOT EXISTS(SELECT 1 FROM provider_runs WHERE provider='lomadee' AND started_at>?)",id,query,at,new Date(now.getTime()-15*60000).toISOString());
  if(r.meta.changes!==1)throw Error('Limite de coleta: aguarde 15 minutos');
- try{const found=await searchLomadee(env.LOMADEE_API_KEY,query,fetcher,now);const items=found.filter(item=>organizations.has(item.external_id.split(':')[0])&&!directBrand(item.merchant));
+ try{const found=await searchLomadee(env.LOMADEE_API_KEY,query,fetcher,now,organizations);const items=found.filter(item=>organizations.has(item.external_id.split(':')[0])&&!directBrand(item.merchant));
   const result=items.length?await importBatch(db,'lomadee',items,{actor,simulation:false,now,env}):{imported:0,duplicates:0};
   await run(db,"UPDATE provider_runs SET finished_at=?,status='done',imported=?,skipped=? WHERE id=?",new Date().toISOString(),result.imported,result.duplicates,id);return result;
  }catch(e){await run(db,"UPDATE provider_runs SET status='failed',finished_at=?,error_code=? WHERE id=?",new Date().toISOString(),/^provider_http_\d{3}$/.test(e.message)?e.message:'provider_failure',id);throw Error('Falha de coleta; consulte o estado da integração');}

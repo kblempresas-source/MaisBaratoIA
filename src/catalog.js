@@ -1,15 +1,20 @@
 import {observationInput,analyze,draftText,matchCommunities} from './intelligence.js';
+import {gtinKey} from './offer-comparison.js';
+import {lomadeePhysical} from './lomadee-product.js';
 const all=async(db,sql,...args)=>(await db.prepare(sql).bind(...args).all()).results;
 const first=(db,sql,...args)=>db.prepare(sql).bind(...args).first();
 const stable=async parts=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(parts)))),b=>b.toString(16).padStart(2,'0')).join('');
 export async function storeObservation(db,form,{actor,simulation=false,now=new Date()}){
  const v=observationInput(form,{simulation,now});
+ if(!simulation&&v.provider==='lomadee'&&!lomadeePhysical(v.title,v.category))throw Error('Produto Lomadee inválido: serviço, desconto genérico ou categoria não confirmada');
+ const gtin=form.get('gtin')?gtinKey(form.get('gtin')):null;if(form.get('gtin')&&!gtin)throw Error('GTIN inválido');
  const listingId=await stable([v.provider,v.external_id,v.variant,v.merchant,v.condition]);
+ if(gtin){const prior=await first(db,'SELECT equivalence_key FROM equivalence_keys WHERE listing_id=?',listingId);if(prior?.equivalence_key.startsWith('gtin:')&&prior.equivalence_key!==gtin)throw Error('GTIN inválido: identidade divergente');}
  const observationId=await stable([listingId,v.observed_at,v.evidence_kind]);
  const fields=['source_ref','observed_at','price_cents','shipping_cents','available','coupon','expires_at','rating','review_count','seller_rating','facts','caveats','evidence_kind','benefit_grade','benefit_evidence','feature_grade','feature_evidence'];
  // One atomic transaction, with immutable samples and no silent overwrite.
  const sql='INSERT INTO price_observations(id,listing_id,'+fields.join(',')+') VALUES('+Array(fields.length+2).fill('?').join(',')+')';
- await db.batch([db.prepare('INSERT OR IGNORE INTO listings(id,provider,external_id,variant,title,category,merchant,condition) VALUES(?,?,?,?,?,?,?,?)').bind(listingId,v.provider,v.external_id,v.variant,v.title,v.category,v.merchant,v.condition),db.prepare(sql).bind(observationId,listingId,...fields.map(k=>v[k])),db.prepare('INSERT INTO audit_log(id,actor,action,entity) VALUES(?,?,?,?)').bind(crypto.randomUUID(),actor,'catalog.observe',observationId)]);
+ await db.batch([db.prepare('INSERT OR IGNORE INTO listings(id,provider,external_id,variant,title,category,merchant,condition) VALUES(?,?,?,?,?,?,?,?)').bind(listingId,v.provider,v.external_id,v.variant,v.title,v.category,v.merchant,v.condition),db.prepare(sql).bind(observationId,listingId,...fields.map(k=>v[k])),...(gtin?[db.prepare('INSERT OR IGNORE INTO equivalence_keys(listing_id,equivalence_key,evidence,verified_at,reviewer) VALUES(?,?,?,?,?)').bind(listingId,gtin,'GTIN informado na origem: '+v.source_ref,now.toISOString(),actor)]:[]),db.prepare('INSERT INTO audit_log(id,actor,action,entity) VALUES(?,?,?,?)').bind(crypto.randomUUID(),actor,'catalog.observe',observationId)]);
  return observationId;
 }
 export async function radar(db,now=new Date()){

@@ -1,4 +1,6 @@
 import {commercialRanking} from './priority.js';
+import {comparisonFor,appendComparison} from './offer-comparison.js';
+import {total} from './intelligence.js';
 import {enqueueSimulation,expireSimulation} from './outbox.js';
 import {inWindow,publicEligible} from './domain.js';
 const first=(db,s,...p)=>db.prepare(s).bind(...p).first();
@@ -11,25 +13,26 @@ export function communityDraft(row,group){
  const lines=row.draft.split('\n').filter(x=>!x.startsWith('Rascunho interno'));
  const tone=(group.editorial_voice||'').trim().toLocaleLowerCase('pt-BR');
  const opener=group.requires_history&&a.history?.positive?'Destaque de preço verificado':group.requires_coupon&&o.coupon?'Oferta com cupom informado':tone==='técnico'||tone==='tecnico'?'Ficha da oportunidade':tone==='direto'?'Oferta selecionada':'Seleção da comunidade';
- const body=[prefix,opener,...lines].join('\n');
+ const body=appendComparison([prefix,opener,...lines].join('\n'),row.comparison||{lines:[]});
  return body.length<=2500?body:null;
 }
 export async function pipelineData(env,now=new Date()){
  const db=env.DB;
  const [settings,groups,rows,reviews,jobs]=await Promise.all([first(db,'SELECT * FROM settings WHERE id=1'),all(db,"SELECT * FROM communities WHERE status='active' ORDER BY sort_order,slug"),commercialRanking(db,now),all(db,"SELECT observation_id,group_slug,state FROM editorial_reviews WHERE observation_id IN (SELECT id FROM price_observations WHERE evidence_kind='simulation')"),all(db,"SELECT observation_id,community_slug,status FROM publication_jobs WHERE transport='simulation'")]);
  const groupMap=new Map(groups.map(g=>[g.slug,g])), reviewMap=new Map(reviews.map(r=>[r.observation_id+':'+r.group_slug,r.state])),jobMap=new Map(jobs.map(j=>[j.observation_id+':'+j.community_slug,j.status]));
- const candidates=[];
+ const candidates=[],winners=new Map();
  for(const row of rows){
   if(!row.analysis.simulation||!row.commercial.ready)continue;
+  const comparison=await comparisonFor(db,row.o,now);
   for(const slug of row.groups){
    const g=groupMap.get(slug);if(!g||!publicEligible(g))continue;
-   const text=communityDraft(row,g);if(!text)continue;
+   const text=communityDraft({...row,comparison},g);if(!text)continue;
    const key=row.o.id+':'+slug;
-   candidates.push({row,g,text,state:reviewMap.get(key)||null,job:jobMap.get(key)||null,settings_version:settings.version});
-   if(candidates.length>=30)break;
+   const identity=JSON.stringify([slug,comparison.key||row.o.listing_id]);const candidate={row,g,text,state:reviewMap.get(key)||null,job:jobMap.get(key)||null,settings_version:settings.version};
+   const prior=winners.get(identity);if(!prior||total(row.o)<total(prior.row.o))winners.set(identity,candidate);
   }
-  if(candidates.length>=30)break;
  }
+ candidates.push(...[...winners.values()].sort((a,b)=>b.row.analysis.score-a.row.analysis.score||b.row.analysis.confidence-a.row.analysis.confidence).slice(0,30));
  return {enabled:enabled(env),window:inWindow(settings,now),candidates};
 }
 export async function pipelineCycle(env,actor,now=new Date()){

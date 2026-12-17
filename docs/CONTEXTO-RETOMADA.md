@@ -1,5 +1,9 @@
 # MaisBarato IA — contexto de retomada
 
+## Decisão: comparação na mensagem e produtos físicos Lomadee (17/12/2026)
+Titular deseja um único destaque por produto equivalente, com preços dos demais fornecedores comparáveis no texto. Comparação usa identidade manual ou GTIN válido informado na origem, mesma condição, dados recentes (até 6h), estoque e frete conhecido, sem mistura simulação/real. Até quatro alternativas distintas por loja, ordenadas por custo total, com indicação da selecionada e aviso de condições/CEP. Não apresentar descontos genéricos ou serviços da Lomadee como produtos; filtro conservador de título e categoria física, sem ingestão de campanhas genéricas, itens ambíguos descartados. Pipeline simulado agrupa candidatos equivalentes por grupo e prefere menor total entre elegíveis; fila simulada aplica cooldown também por identidade e revalida bloco de comparação. Ranking global ainda limitado ao radar de 50, envio real pendente. Filtro de organização permanece obrigatório. CI e deploy a conferir.
+
+
 ## Escopo complementar (código em preparação, 17/12/2026)
 LOMADEE_APPROVED_ORGANIZATIONS: lista de IDs de organizações explicitamente confirmadas, separadas por vírgula, sem valor padrão. Sem lista, bloquear coleta/importação/vínculo e geração de links. Filtrar por organização e rejeitar alias dos quatro fornecedores diretos no vendedor. Não preencher com marcas apenas descobertas. Diagnóstico anterior: 124 marcas, 123 candidatas com rede ativa, nenhuma correspondência no campo availableChannel.id. Nova consulta verifica identidade por hash do ID da tela e compara os dois campos oficiais, sem publicar identificadores. Ainda não ativar produção comercial. Código em branch; CI e publicação a confirmar.
 
