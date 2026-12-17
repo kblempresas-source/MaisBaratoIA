@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Testes essenciais (0.31.0 — investigação externa e veto de preço inferior)
+      - name: Testes essenciais (0.32.0 — Magalu e promoção explícita)
         run: npm run check && npm test
       - name: Validar runtime local antes da migração remota
         env:
