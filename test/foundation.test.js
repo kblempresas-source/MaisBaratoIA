@@ -582,7 +582,7 @@ test('garimpo automático: catálogo, disponibilidade, link próprio sem POST, g
  assert.equal(new URL(result.ads[0].link).searchParams.get('url'),dest);assert.equal(deepLink('channel','https://evil.example/p','Brinox'),null);
  assert.equal(catalogOpportunities({data:[{...product,available:false}]},brand).length,0);
  assert.equal(catalogOpportunities({data:[{...product,options:[{...product.options[0],stocks:[{value:0}]}]}]},brand).length,0);
- f.sqlite.prepare("UPDATE lomadee_brands SET organization_id='org',channel_id='channel',channel_matched=1,sample_unit='brl' WHERE name='Brinox'").run();
+ f.sqlite.prepare("UPDATE lomadee_brands SET organization_id='org',channel_id='channel',channel_matched=1,matched_at='2026-12-17T15:00:00Z',sample_unit='brl',sample_evidence='fixture BRL' WHERE name='Brinox'").run();
  const env={...f.env,APP_ENV:'production',AUTO_HUNT_ENABLED:'true',LOMADEE_API_KEY:'fixture'};
  const cycle=await autoAdCycle(env,now,fake,async()=>{});assert.equal(cycle.count,1);
  assert.equal((await autoAdRows(f.env.DB,now)).length,1);
