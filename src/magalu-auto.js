@@ -1,0 +1,67 @@
+import {magaluCode,magaluLinkForObservation} from './magalu.js';
+import {resolvedMagalu,magaluCommercialPrice} from './magalu-batch.js';
+import {classifyLomadee} from './lomadee-product.js';
+import {makeAd} from './auto-hunt.js';
+const root='https://ia.magalu.com.br',store='in_1589922';
+const safeText=(v,max)=>typeof v==='string'&&v.trim().length>=2&&v.length<=max&&!/[\r\n]|https?:\/\/|www\./i.test(v)?v.trim():null;
+const id=v=>typeof v==='string'&&/^[a-z0-9_-]{1,100}$/i.test(v);
+const cents=v=>Number.isSafeInteger(v)&&v>0&&v<=100000000;
+async function json(fetcher,url,body){
+ const r=await fetcher(url,{method:body?'POST':'GET',redirect:'error',headers:{accept:'application/json',...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(15000)});
+ if(!r.ok){await r.body?.cancel();throw Error('HTTP '+r.status);}
+ const reader=r.body?.getReader();if(!reader)throw Error('Resposta vazia');let n=0;const parts=[];
+ try{while(true){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>512000){await reader.cancel();throw Error('Resposta excede limite');}parts.push(value);}}finally{reader.releaseLock();}
+ const bytes=new Uint8Array(n);let i=0;for(const p of parts){bytes.set(p,i);i+=p.length;}
+ return JSON.parse(new TextDecoder().decode(bytes));
+}
+// This is our integration contract, not a claim that Magalu publishes this feed.
+// Only configure a provider-approved feed whose use and retention are authorized.
+export function magaluFeedUrl(env){
+ if(env.MAGALU_AUTO_ENABLED!=='true'||env.MAGALU_FEED_AUTHORIZED!=='true'||!env.MAGALU_OFFER_FEED_URL)return null;
+ try{const u=new URL(env.MAGALU_OFFER_FEED_URL);if(u.protocol!=='https:'||u.username||u.password||u.port||u.hash||u.search||u.pathname==='/'||!u.hostname.includes('.')||/^\d|localhost|\.local$|\.internal$/.test(u.hostname))return null;return u.href;}catch{return null;}
+}
+export function normalizeMagaluFeed(body,now=new Date()){
+ if(!Array.isArray(body?.items)||body.items.length>100)throw Error('Formato de feed inválido');
+ const seen=new Set(),rows=[];
+ for(const x of body.items){
+  const code=magaluCode(x?.source_url),checked=Date.parse(x?.checked_at),expires=Date.parse(x?.expires_at);
+  const terms=safeText(x?.payment_terms,200),seller=safeText(x?.seller_name,100);
+  if(!code||code!==String(x.code||'').toLowerCase()||seen.has(code)||!id(x.seller_id)||!seller||!terms||x.available!==true||x.condition!=='new'||x.affiliate_eligible!==true||x.coupon_required!==false||!cents(x.price_cents)||!Number.isFinite(checked)||checked>now.getTime()||checked<now.getTime()-30*60000||!Number.isFinite(expires)||expires<=now.getTime())continue;
+  if(/\bcupom\b/i.test(terms))continue;
+  seen.add(code);rows.push({code,price:x.price_cents,sellerId:x.seller_id,seller,terms,expiry:new Date(Math.min(expires,checked+30*60000,now.getTime()+2*3600000)).toISOString()});
+ }
+ return rows.filter(x=>Date.parse(x.expiry)>now.getTime());
+}
+const cats={ud:'Casa',au:'Automotivo',es:'Esporte e Fitness',br:'Infantil',pe:'Pet',md:'Moda',te:'Eletrônicos',fs:'Ferramentas',ep:'Casa',ed:'Casa'};
+export function magaluBatchAds(body,rows,account,groups,remaining,now=new Date(),limit=6){
+ if(!Array.isArray(body?.links)||String(body.promoter_id)!==account.promoter||String(body.store_name||'').toLowerCase()!==account.name)throw Error('Resposta de loja divergente');
+ const byCode=new Map(rows.map(x=>[x.code,x])),seen=new Set(),ads=[];const stats={received:body.links.length,priceMismatch:0,rejected:0};
+ for(const x of body.links){
+  const code=String(x?.navigation_id||'').toLowerCase(),row=byCode.get(code);
+  if(!row||seen.has(code)||body.links.filter(y=>String(y?.navigation_id||'').toLowerCase()===code).length!==1||x.status!=='success'||String(x.promoter_id)!==account.promoter||x.seller_id!==row.sellerId){stats.rejected++;continue;}
+  seen.add(code);
+  const price=magaluCommercialPrice(x),title=safeText(x.title,180),dest=x.canonical_product_url;
+  const link=magaluLinkForObservation(x.affiliate_url,dest,code);
+  if(!price||price.current!==row.price){stats.priceMismatch++;continue;}
+  if(!link||magaluCode(dest)!==code||!title||Date.parse(row.expiry)<=now.getTime()||price.reference-price.current<1000||(price.reference-price.current)/price.reference<0.20){stats.rejected++;continue;}
+  const u=new URL(dest),parts=u.pathname.split('/'),cat=cats[parts[parts.indexOf('p')+2]],cl=classifyLomadee(title,cat?[cat]:[]);
+  if(!cl){stats.rejected++;continue;}
+  const ad=makeAd({provider:'magalu',title,merchant:row.seller,url:dest,price:price.current,reference:price.reference,category:cl.category,category_source:cl.category_source,category_original:cl.category_original,category_segment:cl.segment,expiry:row.expiry,terms:row.terms+'; preço confirmado na API Magalu. Disponibilidade conforme fonte autorizada, sujeita a alteração.',link,basis:'catalog_reference'},groups,now);
+  if(!ad)continue;
+  ad.groups=ad.groups.filter(g=>(remaining[g]??3)>0);if(!ad.groups.length)continue;
+  for(const g of ad.groups)remaining[g]=(remaining[g]??3)-1;
+  ads.push(ad);if(ads.length>=limit)break;
+ }
+ return {ads,stats};
+}
+export async function huntMagalu({env,groups,remaining={},now=new Date(),fetcher=fetch,isExcluded=async()=>false,reserve=async()=>true,limit=6}){
+ const feed=magaluFeedUrl(env);
+ if(!feed)return {ads:[],stats:{state:'source_missing'}};
+ const input=normalizeMagaluFeed(await json(fetcher,feed),now);
+ const selected=[];
+ for(const row of input){if(await isExcluded(row.code)||!await reserve(row.code))continue;selected.push(row);if(selected.length>=10)break;}
+ if(!selected.length)return {ads:[],stats:{state:'no_current_candidates'}};
+ const account=resolvedMagalu(await json(fetcher,root+'/api/v1/links/resolve-store?store_name='+store));
+ const body=await json(fetcher,root+'/api/v1/links/bulk',{store_name:account.name,navigation_ids:selected.map(x=>x.code),utm_campaign:'maisbarato_'+crypto.randomUUID().replaceAll('-',''),utm_source:'whatsapp'});
+ return magaluBatchAds(body,selected,account,groups,remaining,now,limit);
+}
