@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Testes essenciais (0.38.0 — campanhas Lomadee e validação Magalu)
+      - name: Testes essenciais (0.39.0 — cobertura dos nove grupos)
         run: npm run check && npm test
       - name: Validar runtime local antes da migração remota
         env:
