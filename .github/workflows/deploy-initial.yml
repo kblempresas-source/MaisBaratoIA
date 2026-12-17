@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Testes essenciais (0.40.0 — preparação diária direta)
+      - name: Testes essenciais (0.41.0 — garimpo automático Lomadee e anúncios com deep link)
         run: npm run check && npm test
       - name: Validar runtime local antes da migração remota
         env:
