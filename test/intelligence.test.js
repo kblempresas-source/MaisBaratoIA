@@ -4,12 +4,12 @@ import {analyze,matchCommunities,draftText,observationInput} from '../src/intell
 const now=new Date('2026-12-16T13:00:00Z');
 const current={listing_id:'a',provider:'shopee',category:'Casa',title:'Produto teste',observed_at:'2026-12-16T12:00:00.000Z',price_cents:7500,shipping_cents:500,available:1,evidence_kind:'simulation',rating:5,review_count:1000,seller_rating:5,benefit_grade:25,feature_grade:10,coupon:'',expires_at:null,facts:'Material comprovado',caveats:'Não serve para uso externo'};
 const prior=['2026-12-01','2026-12-08','2026-12-15'].map(d=>({...current,observed_at:d+'T12:00:00.000Z',price_cents:10500}));
-test('histórico compara custo total e separa variantes, fontes e amostras repetidas',()=>{
+test('histórico compara preço do produto sem frete e separa variantes, fontes e amostras repetidas',()=>{
  const a=analyze(current,[...prior,{...prior[0],listing_id:'b',price_cents:1},{...prior[0],evidence_kind:'manual_authorized',price_cents:1},prior[0]],now);
- assert.equal(a.history.days,3);assert.equal(a.history.median_cents,11000);assert.equal(a.history.historical_low,true);assert.equal(a.score,100);assert.equal(a.confidence,100);assert.equal(a.simulation,true);assert.match(draftText(current,a),/Atenção: Não serve/);
+ assert.equal(a.history.days,3);assert.equal(a.history.median_cents,10500);assert.equal(a.history.historical_low,true);assert.equal(a.score,100);assert.equal(a.confidence,100);assert.equal(a.simulation,true);assert.match(draftText(current,a),/Atenção: Não serve/);
 });
-test('sem frete, histórico insuficiente, oferta vencida ou antiga não inventa economia',()=>{
- const a=analyze({...current,shipping_cents:null},prior,now);assert.equal(a.history,null);assert.equal(a.eligible,false);assert.doesNotMatch(draftText(current,a),/abaixo da mediana/);
+test('frete desconhecido não desqualifica; histórico insuficiente e ofertas vencidas não inventam economia',()=>{
+ const a=analyze({...current,shipping_cents:null},prior,now);assert.deepEqual(a,analyze(current,prior,now));assert.equal(a.eligible,true);assert.match(draftText(current,a),/abaixo da mediana/);assert.match(draftText(current,a),/Frete calculado pela loja conforme seu CEP/);assert.doesNotMatch(draftText(current,a),/Podemos receber comissão/);
  assert.equal(analyze(current,[prior[0],prior[0],prior[0]],now).history,null);
  assert.equal(analyze({...current,expires_at:'2026-12-16T12:30:00Z'},prior,now).eligible,false);
  assert.equal(analyze(current,prior,new Date('2026-12-17T13:00:00Z')).eligible,false);
