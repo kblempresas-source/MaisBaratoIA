@@ -1,5 +1,11 @@
 # Estado atual
 
+## Hotmart cadastrada e foto da categoria digital — 17/12/2026
+- Produção 0.35.0 confirmada: deploy 50120031982 concluído com sucesso. Titular informou que já configurou e solicitou incluir Hotmart na lista de fornecedores e adicionar foto. Não alterar convite, status ou regras da comunidade.
+- 0.36.0: migração 0025_hotmart_provider.sql acrescenta Hotmart ao cadastro (network, review) e política comercial inicialmente desativada; providerKeys, capacidades, métodos e filtros atualizados. Captura/importação pelo motor de produtos físicos bloqueada para Hotmart até existir módulo digital específico; API e comissão não verificadas. Não solicitar credenciais nem ativar coleta ou publicação. Seis fornecedores cadastrados, quatro prioritários para operação futura (Shopee, Magalu, Lomadee, Hotmart), ML/Amazon postergados.
+- Foto da categoria Cursos & Produtos Digitais substituída por Pexels 9159665, fonte https://www.pexels.com/photo/e-learning-with-a-laptop-and-a-book-on-a-floor-9159665/ ; não é foto de perfil do WhatsApp. Release 36c222347c11f5fceceed06049d7ab779ac9e695, deploy https://github.com/kblempresas-source/MaisBaratoIA/actions/runs/50120858999 ; confirmar conclusão antes de declarar 0.36.0 em produção.
+
+
 ## Categoria Cursos & Produtos Digitais — 17/12/2026
 Titular aprovou a criação da categoria após proposta de incluir Hotmart como quarto fornecedor complementar. Migração 0024_digital_community.sql adiciona preset idempotente cursos-produtos-digitais, nome Cursos & Produtos Digitais, 20ª comunidade, tipo segmento, score 75, sem convite, status draft, arte Pexels 4492189 e regras editoriais próprias. Cursos, e-books, planilhas, templates e ferramentas digitais com utilidade, vantagem comercial e condições de acesso/reembolso claras; evitar promessas enganosas. Não foi criado grupo WhatsApp externo, não ativar antes de convite e dois administradores conferidos. Hotmart permanece planejada, sem adicionar providerKeys ou ativar coleta/API/publicação; cinco provedores existentes preservados, Shopee/Magalu/Lomadee prioritários. Futuro módulo digital deve tratar acesso, produtor, reputação, reembolsos, preço e comissão sem aplicar frete/estoque físico. Versão 0.35.0, release commit 3f462d1321c38c77f99b15e41070d37bffbb8ed7, confirmar deploy antes de declarar publicada.
 
