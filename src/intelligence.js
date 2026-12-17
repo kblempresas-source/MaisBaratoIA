@@ -10,6 +10,7 @@ export const shippingNotice='Frete calculado pela loja conforme seu CEP.';
 export const affiliateNotice='Publicidade · Link de afiliado.';
 export function observationInput(f,{now=new Date(),simulation=false}={}){
  const g=k=>f.get(k),provider=g('provider'),condition=g('condition');
+ if(provider==='hotmart')throw Error('Integração digital Hotmart desativada: captura física não aplicável');
  if(!providerKeys.includes(provider)||!['new','used','refurbished'].includes(condition))throw Error('Provedor ou condição inválido');
  if(g('evidence_kind')!==(simulation?'simulation':'manual_authorized'))throw Error('Origem inválida');
  const observed_at=iso(g('observed_at'),'Data de coleta');if(Date.parse(observed_at)>now.getTime()+60000)throw Error('Data de coleta inválida');
