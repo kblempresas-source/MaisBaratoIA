@@ -14,7 +14,7 @@ export async function saveCommissionTerms(db,f,actor,now=new Date()){
  const expiry=f.get('expires_at'),evidence=textField(f.get('evidence'),5,500,'Evidência');
  if(!expiry||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(expiry)||!Number.isFinite(Date.parse(expiry))||new Date(expiry).toISOString().slice(0,19)!==expiry.slice(0,19)||Date.parse(expiry)<=now.getTime())throw Error('Validade inválida');
  if(f.get('attested')!=='on')throw Error('Confirme as condições de comissão');
- const row=(await radar(db,now)).find(x=>x.o.id===oid);
+ const row=(await radar(db,now,oid)).find(x=>x.o.id===oid);
  if(!row||!row.analysis.fresh||base>row.o.price_cents)throw Error('Observação ou base inválida');
  if(!row.analysis.simulation){const p=await first(db,'SELECT links,reports,verified_at,evidence FROM provider_policies WHERE provider=?',row.o.provider);if(!p?.links||!p?.reports||!p.verified_at||!p.evidence)throw Error('Confirme permissões de links e relatórios');}
  const at=now.toISOString(),until=new Date(expiry).toISOString();
@@ -34,5 +34,5 @@ export async function commercialRanking(db,now=new Date()){
   return {...row,commercial:{gross_cents:gross,terms:term??null,demand_matches:matches,ready:row.analysis.eligible&&row.groups.length>0}};
  });
  // Commercial estimates never change the editorial quality score or override group eligibility.
- return enriched.sort((a,b)=>Number(b.commercial.ready)-Number(a.commercial.ready)||(b.analysis.economics?.best?.saving_pct??0)-(a.analysis.economics?.best?.saving_pct??0)||(b.analysis.economics?.best?.saving_cents??0)-(a.analysis.economics?.best?.saving_cents??0)||b.analysis.score-a.analysis.score||b.analysis.confidence-a.analysis.confidence||b.commercial.demand_matches-a.commercial.demand_matches||(b.commercial.gross_cents??-1)-(a.commercial.gross_cents??-1)||a.o.id.localeCompare(b.o.id));
+ return enriched.sort((a,b)=>Number(b.commercial.ready)-Number(a.commercial.ready)||Number(a.analysis.economics?.best?.kind==='platform_promotion')-Number(b.analysis.economics?.best?.kind==='platform_promotion')||(b.analysis.economics?.best?.saving_pct??0)-(a.analysis.economics?.best?.saving_pct??0)||(b.analysis.economics?.best?.saving_cents??0)-(a.analysis.economics?.best?.saving_cents??0)||b.analysis.score-a.analysis.score||b.analysis.confidence-a.analysis.confidence||b.commercial.demand_matches-a.commercial.demand_matches||(b.commercial.gross_cents??-1)-(a.commercial.gross_cents??-1)||a.o.id.localeCompare(b.o.id));
 }
