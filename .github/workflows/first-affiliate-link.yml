@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   first-link:
-    if: github.run_attempt == 1
+    if: ${{ false }} # Teste pontual concluído; não repetir criação de link sem economia comprovada.
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
