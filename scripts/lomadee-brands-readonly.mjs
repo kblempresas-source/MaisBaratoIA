@@ -1,26 +1,30 @@
-// Diagnostic only. No secrets, channel IDs, links, raw data, or account identifiers in logs.
+// Read-only selection. Never log IDs, URLs, credentials, raw responses, or account details.
 const key=process.env.LOMADEE_API_KEY;if(!key)throw Error('Secret ausente');
 async function get(path,params={}){
  const u=new URL(path,'https://api.lomadee.com.br');for(const [k,v] of Object.entries(params))u.searchParams.set(k,String(v));
  const r=await fetch(u,{headers:{'x-api-key':key,accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(15000)});
  console.log(path+' HTTP '+r.status);if(!r.ok){await r.body?.cancel();return null;}
  const reader=r.body.getReader(),chunks=[];let size=0;
- try{while(true){const {value,done}=await reader.read();if(done)break;size+=value.byteLength;if(size>512000){await reader.cancel();return null;}chunks.push(Buffer.from(value));}}finally{reader.releaseLock();}
+ try{while(true){const {value,done}=await reader.read();if(done)break;size+=value.byteLength;if(size>1500000){await reader.cancel();return null;}chunks.push(Buffer.from(value));}}finally{reader.releaseLock();}
  const body=JSON.parse(Buffer.concat(chunks).toString('utf8'));return Array.isArray(body?.data)?body:null;
 }
-const channels=await get('/affiliate/channels');
-const brands=await get('/affiliate/brands',{search:'Shopee',page:1,limit:20});
-if(!channels||!brands){process.exitCode=1;}else{
- const active=new Set(channels.data.filter(c=>c.active===true).map(c=>c.id));
- const matches=brands.data.filter(b=>typeof b.name==='string'&&b.name.toLowerCase().includes('shopee'));
- console.log('Shopee correspondências: '+matches.length);
- console.log('Shopee redes ativas: '+matches.filter(b=>b.network?.active===true).length);
- console.log('Shopee compatibilidade canal ativo: '+matches.filter(b=>Array.isArray(b.channels)&&b.channels.some(c=>active.has(c.availableChannel?.id))).length);
- for(const b of matches.slice(0,2)){
- if(typeof b.id!=='string'||!/^[a-zA-Z0-9_-]{1,100}$/.test(b.id))continue;
- const campaigns=await get('/affiliate/campaigns',{organizationId:b.id,status:'onTime',page:1,limit:10});
- if(campaigns){console.log('Campanhas Shopee vigentes (amostra): '+campaigns.data.length);console.log('Campanhas Shopee com canal ativo (amostra): '+campaigns.data.filter(x=>Array.isArray(x.channels)&&x.channels.some(c=>active.has(c.availableChannel?.id))).length);}
- else{console.log('Campanhas: schema ou acesso não confirmado');}
+const clean=x=>String(x??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const exclude=b=>[b.name,b.slug,b.site].some(s=>/(shopee|mercadolivre|mercadolibre|amazon|magalu|magazineluiza|magazinevoce)/.test(clean(s)));
+const channels=await get('/affiliate/channels');const ch=channels?.data.filter(x=>x.active===true&&clean(x.name)==='maisbaratoiawhatsapp')??[];
+console.log('Canal WhatsApp correspondente e ativo: '+ch.length);
+if(ch.length!==1)process.exit(1);
+const seen=new Set(),rows=[];let pages=0,total=null,complete=false;
+for(let page=1;page<=8;page++){
+ const body=await get('/affiliate/brands',{page,limit:20});if(!body)break;
+ pages++;total=body.pagination?.total??null;
+ for(const b of body.data){if(typeof b.id!=='string'||seen.has(b.id))continue;seen.add(b.id);if(b.network?.active!==true||exclude(b))continue;
+ const match=Array.isArray(b.channels)?b.channels.filter(c=>c.availableChannel?.id===ch[0].id):[];
+ // Channel match alone is not authorization; inspect message without emitting text or links.
+ rows.push({name:String(b.name??'').replace(/[\r\n\x00-\x1f]/g,' ').slice(0,90),segment:String(b.segment??'').replace(/[\r\n\x00-\x1f]/g,' ').slice(0,75),matched:match.length>0,hasShortUrl:match.some(c=>Array.isArray(c.shortUrls)&&c.shortUrls.length>0),hasMessage:match.some(c=>typeof c.message==='string'&&c.message.trim().length>0)});
  }
- console.log('Canal cadastrado como WhatsApp pelo nome: '+channels.data.filter(c=>c.active===true&&typeof c.name==='string'&&/whats\s*app/i.test(c.name)).length);
+ if(body.data.length<20||page>=Number(body.pagination?.totalPages??Infinity)){complete=true;break;}
 }
+console.log('Páginas consultadas: '+pages+'; marcas vistas: '+seen.size+'; total informado: '+(Number.isInteger(total)?total:'desconhecido')+'; completo: '+complete);
+console.log('Complementares com rede ativa: '+rows.length+'; correspondência canal: '+rows.filter(r=>r.matched).length+'; com link retornado: '+rows.filter(r=>r.hasShortUrl).length);
+for(const r of rows.filter(r=>r.matched).slice(0,60))console.log('CANDIDATA '+JSON.stringify(r));
+if(!pages)process.exitCode=1;
