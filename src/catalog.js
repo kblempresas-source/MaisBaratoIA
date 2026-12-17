@@ -23,8 +23,8 @@ export async function storeObservation(db,form,{actor,simulation=false,now=new D
  await db.batch([db.prepare('INSERT OR IGNORE INTO listings(id,provider,external_id,variant,title,category,merchant,condition) VALUES(?,?,?,?,?,?,?,?)').bind(listingId,v.provider,v.external_id,v.variant,v.title,v.category,v.merchant,v.condition),db.prepare(sql).bind(observationId,listingId,...fields.map(k=>v[k])),...(gtin?[db.prepare('INSERT OR IGNORE INTO equivalence_keys(listing_id,equivalence_key,evidence,verified_at,reviewer) VALUES(?,?,?,?,?)').bind(listingId,gtin,'GTIN informado na origem: '+v.source_ref,now.toISOString(),actor)]:[]),db.prepare('INSERT INTO audit_log(id,actor,action,entity) VALUES(?,?,?,?)').bind(crypto.randomUUID(),actor,'catalog.observe',observationId)]);
  return observationId;
 }
-export async function radar(db,now=new Date()){
- const rows=await all(db,"SELECT l.*,o.*,l.id listing_id FROM listings l JOIN price_observations o ON o.listing_id=l.id WHERE (o.evidence_kind='simulation' OR EXISTS(SELECT 1 FROM provider_policies pp WHERE pp.provider=l.provider AND pp.catalog=1 AND pp.history_allowed=1 AND pp.retention_days>0 AND datetime(o.observed_at)>datetime('now','-'||pp.retention_days||' days'))) AND o.id=(SELECT p.id FROM price_observations p WHERE p.listing_id=l.id AND p.evidence_kind=o.evidence_kind ORDER BY p.observed_at DESC LIMIT 1) ORDER BY o.observed_at DESC LIMIT 50");
+export async function radar(db,now=new Date(),observationId=null){
+ const rows=await all(db,"SELECT l.*,o.*,l.id listing_id FROM listings l JOIN price_observations o ON o.listing_id=l.id WHERE (o.evidence_kind='simulation' OR EXISTS(SELECT 1 FROM provider_policies pp WHERE pp.provider=l.provider AND pp.catalog=1 AND pp.history_allowed=1 AND pp.retention_days>0 AND datetime(o.observed_at)>datetime('now','-'||pp.retention_days||' days'))) AND o.id=(SELECT p.id FROM price_observations p WHERE p.listing_id=l.id AND p.evidence_kind=o.evidence_kind ORDER BY p.observed_at DESC LIMIT 1) AND (? IS NULL OR o.id=?) ORDER BY o.observed_at DESC LIMIT 50",observationId,observationId);
  const settings=await first(db,'SELECT * FROM settings WHERE id=1'),groups=await all(db,"SELECT * FROM communities WHERE status='active'");
  const result=[];
  for(const o of rows){
@@ -34,7 +34,8 @@ export async function radar(db,now=new Date()){
   const comparison=o.evidence_kind==='simulation'?null:await comparisonFor(db,o,now);
   const verified=o.evidence_kind==='simulation'?null:await first(db,'SELECT * FROM offer_evidence WHERE observation_id=?',o.id);
   const external=await externalChecks(db,o,now);
-  const analysis=analyze(o,prev,now,comparison,verified,external);result.push({o,analysis,external,researchQueries:researchQueries(o),draft:draftText(o,analysis),groups:matchCommunities(o,analysis,groups,settings,now)});
+  const promotion=o.evidence_kind==='simulation'?null:await first(db,'SELECT * FROM platform_promotions WHERE observation_id=?',o.id);
+  const analysis=analyze(o,prev,now,comparison,verified,external,promotion);result.push({o,analysis,external,researchQueries:researchQueries(o),draft:draftText(o,analysis),groups:matchCommunities(o,analysis,groups,settings,now)});
  }
  return result.sort((a,b)=>Number(b.analysis.eligible)-Number(a.analysis.eligible)||b.analysis.score-a.analysis.score||(b.analysis.economics?.best?.saving_cents??0)-(a.analysis.economics?.best?.saving_cents??0));
 }
