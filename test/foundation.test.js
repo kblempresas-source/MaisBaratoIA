@@ -395,7 +395,7 @@ test('investigação externa guarda referências negativas, revoga elegibilidade
  assert.equal(researchQueries({title:'Panela',category_original:''}).length,3);
 });
 
-import {magaluOffer,magaluStore,magaluProductUrl} from '../src/magalu.js';
+import {magaluOffer,magaluStore,magaluProductUrl,magaluLinkForObservation} from '../src/magalu.js';
 import {savePlatformPromotion} from '../src/offer-economics.js';
 test('Magalu: somente produto da loja informada, código consistente e sem ativação',async()=>{
  const f=fixture();assert.equal((await f.call('/admin/magalu')).status,403);const page=await f.call('/admin/magalu',{},f.admin);assert.equal(page.status,200);assert.match(await page.text(),/magazinein_1589922/);
@@ -409,4 +409,13 @@ test('promoção explícita permite via rápida sem histórico mas não supera c
  await assert.rejects(savePlatformPromotion(db,new URLSearchParams({...Object.fromEntries(input),label:'Preço normal'}),'admin',now));
  await savePlatformPromotion(db,input,'admin',now);const d=await reviewData(db,'lom-o',now);assert.equal(d.analysis.eligible,true);assert.equal(d.analysis.economics.best.kind,'platform_promotion');assert.match(d.draft,/Promoção informada pela loja/);assert.doesNotMatch(d.draft,/Economia verificada/);
  await saveExternalCheck(db,new URLSearchParams({observation:'lom-o',seller:'Outra loja',source_url:'https://other.example/p',price_cents:'900',conditions:'Mesmo produto novo e pagamento à vista',evidence:'Fixture de conferência de estoque e variante',attested:'on'}),'admin',now);assert.equal((await reviewData(db,'lom-o',now)).analysis.eligible,false);
+});
+
+test('Magalu OneLink preserva URL original, exige destino equivalente e rejeita domínios falsos',()=>{
+ const link='https://magazineluiza.onelink.me/589508454/abc12345', dest='https://www.magazineluiza.com.br/panela/p/12345/ud/pan/';
+ assert.equal(magaluLinkForObservation(link,dest,'12345'),link);
+ assert.equal(magaluLinkForObservation(link,dest,'12346'),null);
+ assert.equal(magaluLinkForObservation(link,null,'12345'),null);
+ assert.equal(magaluLinkForObservation(link.replace('onelink.me','onelink.me.example.test'),dest,'12345'),null);
+ assert.equal(magaluLinkForObservation(link+'?x=1',dest,'12345'),null);
 });
