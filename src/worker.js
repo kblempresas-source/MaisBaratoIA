@@ -210,7 +210,7 @@ async function admin(req,env,ctx,url){
  return redirect('/admin?saved=1');
 }
 export default {
- async scheduled(controller,env,ctx){ctx.waitUntil((async()=>{const resolved=await resolveLomadeeRegistry(env),now=new Date(controller.scheduledTime);const researchOnly=now.getUTCMinutes()!==0||now.getUTCHours()%2!==0;await autoAdCycle(resolved,now,fetch,undefined,researchOnly);if(!researchOnly)await scheduledCycle(resolved,now);})());},
+ async scheduled(controller,env,ctx){ctx.waitUntil((async()=>{const resolved=await resolveLomadeeRegistry(env),now=new Date(controller.scheduledTime);const researchOnly=now.getUTCMinutes()!==0||now.getUTCHours()%2!==0;await autoAdCycle(resolved,now,(...args)=>globalThis.fetch(...args),undefined,researchOnly);if(!researchOnly)await scheduledCycle(resolved,now);})());},
  async fetch(req,env,ctx){
   const url=new URL(req.url),p=url.pathname;
   try{
