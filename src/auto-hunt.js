@@ -82,7 +82,13 @@ export function makeAd(p,groups,now){
  if(!a.eligible)return null;
  const matched=matchCommunities(o,a,groups.map(g=>({...g,days_mask:127,start_minute:0,end_minute:1439})),{enabled:1,days_mask:127,start_minute:0,end_minute:1439},now);
  if(!matched.length)return null;
- return {...p,groups:matched,draft:draftText(o,a).replace(/\nRascunho interno[^\n]*$/,'')+'\n'+p.link,checkedAt:at};
+ let draft=draftText(o,a).replace(/\nRascunho interno[^\n]*$/,'');
+ if(p.basis==='catalog_reference'){
+  draft=draft.split('\n').filter(x=>!x.startsWith('Promoção informada pela loja:')).join('\n');
+  const money=n=>(n/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+  draft=draft.replace('Publicidade · Link de afiliado.','Referência informada no catálogo: '+money(p.reference)+'. Não é histórico de preço verificado.\nPublicidade · Link de afiliado.');
+ }
+ return {...p,groups:matched,draft:draft+'\n'+p.link,checkedAt:at};
 }
 // Official campaign spreadsheet + official live catalog + official link generator.
 // No scraping, raw catalog retention, LLM, manual copying or message transport.
@@ -147,4 +153,58 @@ export async function huntLomadee({key,brands,groups,limit=6,fetcher=fetch,pause
   }catch{stats.errors++;}
  }
  return {ads,campaignAds,stats};
+}
+
+// Catalog reference path: the provider documents listPrice as original price.
+// Not independent evidence, never use for historical, premium or imperdível claims.
+export function catalogOpportunities(body,b){
+ const out=[],seen=new Set(),allow=hosts[b.name]||[];
+ for(const p of body?.data||[]){
+  if(p.organizationId!==b.organization_id||p.available!==true||!clean(p.name))continue;
+  const dest=publicProduct(p.url,allow);if(!dest||seen.has(dest))continue;
+  const options=(p.options||[]).filter(o=>o.available===true&&o.seller&&o.pricing?.length===1&&!(Array.isArray(o.stocks)&&o.stocks.length&&o.stocks.every(x=>typeof x.value==='number'&&x.value<=0)));
+  // One variant or all in-stock variants agree on both monetary values.
+  if(!options.length)continue;
+  const values=options.map(o=>({o,price:lomadeePriceCents(o.pricing[0].price,b.sample_unit),reference:lomadeePriceCents(o.pricing[0].listPrice,b.sample_unit)}));
+  const {price,reference}=values[0];
+  if(!good(price,reference)||reference-price<1000||(reference-price)/reference<0.20||values.some(x=>x.price!==price||x.reference!==reference))continue;
+  const title=clean(p.name),o=values[0].o,cl=classifyLomadee(title,Array.isArray(o.categories)?o.categories:[]);
+  if(!cl)continue;
+  seen.add(dest);
+  out.push({title,url:dest,price,reference,merchant:b.name,variant:String(o.id||''),category:cl.category,category_source:cl.category_source,category_segment:cl.segment,category_original:cl.category_original,org:b.organization_id,provider:'lomadee',basis:'catalog_reference'});
+ }
+ return out.sort((a,b)=>(1-b.price/b.reference)-(1-a.price/a.reference)||b.reference-b.price-(a.reference-a.price));
+}
+export async function huntCatalog({key,brands,groups,limit=6,fetcher=fetch,pause=sleep,reserve=async()=>true,now=new Date()}){
+ const ads=[],stats={brands:0,examined:0,candidates:0,links:0,errors:0,blocked:0};
+ const channel=brands[0]?.channel_id;
+ if(!key||!validId(channel)||brands.some(b=>b.channel_id!==channel))throw Error('Canal não confirmado');
+ const ch=await json(fetcher,url('/affiliate/channels'),key);
+ if(!ch.data?.some(x=>x.id===channel&&x.active===true))throw Error('Canal inativo');
+ const candidates=[];let calls=0;
+ for(const b of brands.filter(x=>hosts[x.name]&&validId(x.organization_id)&&['brl','cents'].includes(x.sample_unit))){
+  try{
+   const brand=(await json(fetcher,url('/affiliate/brands/'+b.organization_id),key)).data;
+   if(!complementaryBrand(brand)||brand.id!==b.organization_id||!channelMatch(brand,channel).some(x=>Array.isArray(x.shortUrls)&&x.shortUrls.length&&!String(x.message??'').trim())){stats.blocked++;continue;}
+   if(calls++)await pause(6500);
+   const body=await json(fetcher,url('/affiliate/products',{organizationIds:b.organization_id,isAvailable:'true',limit:50,page:1}),key);
+   stats.brands++;stats.examined+=body.data?.length||0;
+   const selected=catalogOpportunities(body,b);
+   stats.candidates+=selected.length;
+   candidates.push(...selected.slice(0,Math.max(2,Math.ceil(limit/3))));
+  }catch{stats.errors++;}
+ }
+ for(const p of candidates){
+  if(ads.length>=limit)break;
+  const expiry=iso(now.getTime()+2*3600000),terms='Preço e disponibilidade informados pela API oficial da Lomadee; condições podem mudar.';
+  const candidate={...p,expiry,terms,link:'https://lmdee.link/preview'};
+  if(!makeAd(candidate,groups,now))continue;
+  if(!await reserve('lomadee',p.url,p.price,expiry))continue;
+  try{
+   const body=await json(fetcher,url('/affiliate/shortener/url'),key,{organizationId:p.org,type:'Custom',url:p.url,mdasc:'maisbarato_'+crypto.randomUUID().replaceAll('-','')});
+   const link=ownLomadeeLink(body,channel);if(!link){stats.errors++;continue;}
+   const ad=makeAd({...candidate,link},groups,now);if(ad){ads.push(ad);stats.links++;}
+  }catch{stats.errors++;}
+ }
+ return {ads,stats};
 }
