@@ -25,7 +25,7 @@ function normalizedForm(item,provider,simulation,now){
  if(!item||typeof item!=='object'||Array.isArray(item))throw Error('Registro inválido');
  if(item.provider!==provider)throw Error('Provedor inválido');
  const form=new URLSearchParams();
- for(const k of ['external_id','variant','title','category','merchant','condition','source_ref','observed_at','price_cents','shipping_cents','coupon','expires_at','rating','review_count','seller_rating','facts','caveats','benefit_grade','benefit_evidence','feature_grade','feature_evidence','gtin','category_original','category_source','classification_evidence','category_segment']){
+ for(const k of ['external_id','variant','title','category','merchant','condition','source_ref','observed_at','price_cents','list_price_cents','shipping_cents','coupon','expires_at','rating','review_count','seller_rating','facts','caveats','benefit_grade','benefit_evidence','feature_grade','feature_evidence','gtin','category_original','category_source','classification_evidence','category_segment']){
   const v=item[k];if(v!==undefined&&v!==null){if(typeof v!=='string'&&typeof v!=='number')throw Error('Campo inválido');form.set(k,String(v));}
  }
  form.set('provider',provider);form.set('evidence_kind',simulation?'simulation':'manual_authorized');if(item.available===true||item.available===1)form.set('available','on');if(![true,false,1,0].includes(item.available))throw Error('Estoque inválido');
@@ -56,10 +56,11 @@ export function normalizeLomadee(body,now=new Date(),units=null){
    if(o.available!==true||!o.id||typeof o.seller!=='string'||!o.seller||!Array.isArray(o.pricing)||o.pricing.length!==1)continue;
    // Commercial calls supply explicit units; null is only the legacy documented-cent diagnostic mode.
    const price=lomadeePriceCents(o.pricing[0]?.price,units===null?'cents':units.get(p.organizationId));if(price===null)continue;
+   const listPrice=lomadeePriceCents(o.pricing[0]?.listPrice,units===null?'cents':units.get(p.organizationId));
    const cats=Array.isArray(o.categories)?o.categories:[];const classification=classifyLomadee(p.name,cats);if(!classification)continue;const {category,segment,category_original,category_source,classification_evidence}=classification;
    const gtin=gtinKey(o.ean)?String(o.ean).trim():undefined;
    // No inferred free shipping, ratings, seller trust, condition, or promotional discount.
-   result.push({provider:'lomadee',external_id:(p.organizationId+':'+p.id).slice(0,120),variant:String(o.id).slice(0,120),gtin,title:p.name.slice(0,180),category:category.slice(0,100),category_original,category_source,classification_evidence,category_segment:segment,merchant:o.seller.slice(0,120),condition:'new',source_ref:('lomadee:catalog:'+p.organizationId+':'+p.id+':'+o.id).slice(0,300),observed_at:now.toISOString(),price_cents:price,shipping_cents:null,available:true,caveats:'Condição do produto a confirmar antes de publicar.'});
+   result.push({provider:'lomadee',external_id:(p.organizationId+':'+p.id).slice(0,120),variant:String(o.id).slice(0,120),gtin,title:p.name.slice(0,180),category:category.slice(0,100),category_original,category_source,classification_evidence,category_segment:segment,merchant:o.seller.slice(0,120),condition:'new',source_ref:('lomadee:catalog:'+p.organizationId+':'+p.id+':'+o.id).slice(0,300),observed_at:now.toISOString(),price_cents:price,list_price_cents:listPrice,shipping_cents:null,available:true,caveats:'Condição do produto a confirmar antes de publicar.'});
   }
  }
  return result;
