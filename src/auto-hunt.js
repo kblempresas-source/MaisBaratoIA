@@ -1,0 +1,131 @@
+import {lomadeePriceCents,complementaryBrand,channelMatch} from './lomadee-scope.js';
+import {classifyLomadee} from './lomadee-product.js';
+import {minimumSaving} from './offer-economics.js';
+import {analyze,matchCommunities,draftText} from './intelligence.js';
+import {magaluCode,magaluLinkForObservation} from './magalu.js';
+const API='https://api.lomadee.com.br', MAG='https://ia.magalu.com.br';
+const hosts={Brinox:['www.brinox.com.br','brinox.com.br'],Candide:['www.candide.com.br','candide.com.br','www.funko.com.br','funko.com.br'],Toymania:['www.toymania.com.br','toymania.com.br']};
+const validId=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(x);
+const norm=x=>String(x??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+const clean=x=>typeof x==='string'&&x.length<=180&&!/[\r\n]|https?:\/\//i.test(x)?x.trim():'';
+const iso=t=>new Date(t).toISOString();
+const amount=x=>{let s=String(x??'').trim().replace(/^R\$\s*/,'');if(/^\d{1,3}(?:\.\d{3})+,\d{2}$/.test(s))s=s.replaceAll('.','');if(!/^\d{1,7}(?:[,.]\d{1,2})?$/.test(s))return null;return Math.round(Number(s.replace(',','.'))*100);};
+const good=(a,b)=>a>0&&b>a&&b-a>=minimumSaving.cents&&(b-a)/b*100>=minimumSaving.pct;
+export function publicProduct(raw,allow){
+ try{const u=new URL(raw);if(u.protocol!=='https:'||u.username||u.password||u.port||u.hash||!allow.includes(u.hostname)||u.pathname==='/'||u.pathname.length>350)return null;
+ // Do not strip variant identifiers or seller selection; only recognized tracking.
+ for(const k of [...u.searchParams.keys()])if(/^utm_/i.test(k)||['gclid','fbclid','mdasc'].includes(k))u.searchParams.delete(k);
+ if(u.search)return null;return u.origin+u.pathname.replace(/\/$/,'');}catch{return null;}
+}
+function csvRows(raw){
+ if(typeof raw!=='string'||raw.length>256000)throw Error('CSV inválido');
+ const out=[];let row=[],field='',quoted=false;
+ for(let i=0;i<raw.length;i++){const c=raw[i];if(c==='"'){if(quoted&&raw[i+1]==='"'){field+='"';i++;}else quoted=!quoted;}
+ else if(!quoted&&c===';'){row.push(field.trim());field='';}
+ else if(!quoted&&(c==='\r'||c==='\n')){if(c==='\r'&&raw[i+1]==='\n')i++;row.push(field.trim());if(row.some(Boolean))out.push(row);row=[];field='';}
+ else field+=c;
+ }
+ if(quoted)throw Error('CSV inválido');row.push(field.trim());if(row.some(Boolean))out.push(row);return out;
+}
+export function parseOfferCsv(raw,brand){
+ const rows=csvRows(raw),header=rows.shift()?.map(norm);
+ if(!header||header.slice(0,4).join('|')!=='oferta|link|de r|para r')throw Error('CSV não reconhecido');
+ const out=[],seen=new Set(),allow=hosts[brand]||[];
+ for(const r of rows.slice(0,30)){
+  const name=clean(r[0]),url=publicProduct(r[1],allow),reference=amount(r[2]),price=amount(r[3]);
+  if(!name||!url||!good(price,reference)||seen.has(url))continue;
+  seen.add(url);out.push({name,url,reference,price});
+ }
+ return out;
+}
+export function matchOffer(row,body,brand,org,unit){
+ const allow=hosts[brand]||[];
+ const matches=[];
+ for(const p of body?.data||[]){
+  if(p.organizationId!==org||p.available!==true||publicProduct(p.url,allow)!==row.url)continue;
+  for(const o of p.options||[]){
+   if(o.available!==true||!validId(String(o.id||''))||!o.seller||o.pricing?.length!==1)continue;
+   if(Array.isArray(o.stocks)&&o.stocks.length&&o.stocks.every(x=>typeof x.value==='number'&&x.value<=0))continue;
+   const price=lomadeePriceCents(o.pricing[0].price,unit);
+   if(price!==row.price)continue;
+   const title=clean(o.name)||clean(p.name);if(!title)continue;
+   const c=classifyLomadee(title,Array.isArray(o.categories)?o.categories:[]);
+   if(!c)continue;
+   matches.push({title,url:row.url,price,reference:row.reference,merchant:brand,variant:String(o.id),category:c.category,category_source:c.category_source,category_segment:c.segment,category_original:c.category_original,org,provider:'lomadee'});
+  }
+ }
+ // Duplicate catalog records can be ignored only when variant and commercial identity coincide.
+ const unique=new Map(matches.map(x=>[x.variant+'|'+x.title+'|'+x.price,x]));
+ return unique.size===1?[...unique.values()][0]:null;
+}
+export function ownLomadeeLink(body,channel){
+ if(!Array.isArray(body))return null;
+ const m=body.filter(x=>(x?.availableChannel?.id===channel||(!x?.availableChannel?.id&&x?.id===channel))&&!String(x.message??'').trim()&&Array.isArray(x.shortUrls)&&x.shortUrls.length===1);
+ if(m.length!==1)return null;
+ try{const u=new URL(m[0].shortUrls[0]);return u.protocol==='https:'&&['lmdee.link','www.lmdee.link','links.lomadee.com','lomadee.link'].includes(u.hostname)&&!u.username&&!u.password&&!u.port&&!u.hash?u.href:null;}catch{return null;}
+}
+async function limited(res,max){
+ if(!res.ok){await res.body?.cancel();throw Error('HTTP '+res.status);}
+ const reader=res.body?.getReader();if(!reader)throw Error('Resposta vazia');const pieces=[];let n=0;try{while(true){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>max){await reader.cancel();throw Error('Resposta acima do limite');}pieces.push(value);}}finally{reader.releaseLock();}
+ const bytes=new Uint8Array(n);let offset=0;for(const p of pieces){bytes.set(p,offset);offset+=p.length;}return new TextDecoder().decode(bytes);
+}
+async function json(fetcher,url,key,body){
+ const r=await fetcher(url,{method:body?'POST':'GET',headers:{accept:'application/json',...(key?{'x-api-key':key}:{}),...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:'error',signal:AbortSignal.timeout(15000)});
+ return JSON.parse(await limited(r,2000000));
+}
+function url(path,params={}){const u=new URL(path,API);for(const [k,v] of Object.entries(params))u.searchParams.set(k,String(v));return u.href;}
+function live(c,org,now){return c?.organizationId===org&&c.type==='Offer'&&c.status==='onTime'&&validId(c.id)&&Date.parse(c.period?.startAt)<=now.getTime()&&Date.parse(c.period?.endAt)>now.getTime();}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+export function makeAd(p,groups,now){
+ const at=now.toISOString(),o={...p,id:'auto',listing_id:'auto',available:1,evidence_kind:'manual_authorized',observed_at:at,price_cents:p.price,expires_at:p.expiry,caveats:p.terms};
+ const a=analyze(o,[],now,null,null,[],{observation_id:o.id,effective_cents:p.price,reference_cents:p.reference,verified_at:at,valid_until:p.expiry,conditions:p.terms});
+ if(!a.eligible)return null;
+ const matched=matchCommunities(o,a,groups.map(g=>({...g,days_mask:127,start_minute:0,end_minute:1439})),{enabled:1,days_mask:127,start_minute:0,end_minute:1439},now);
+ if(!matched.length)return null;
+ return {...p,groups:matched,draft:draftText(o,a).replace(/\nRascunho interno[^\n]*$/,'')+'\n'+p.link,checkedAt:at};
+}
+// Official campaign spreadsheet + official live catalog + official link generator.
+// No scraping, raw catalog retention, LLM, manual copying or message transport.
+export async function huntLomadee({key,brands,groups,limit=6,fetcher=fetch,pause=sleep,reserve=async()=>true,now=new Date()}){
+ const ads=[],stats={campaigns:0,rows:0,matched:0,links:0,errors:0,blocked:0};
+ const channel=brands[0]?.channel_id;
+ if(!key||!validId(channel)||brands.some(b=>b.channel_id!==channel))throw Error('Canal não confirmado');
+ const ch=await json(fetcher,url('/affiliate/channels'),key);
+ if(!ch.data?.some(x=>x.id===channel&&x.active===true))throw Error('Canal inativo');
+ let requests=0;
+ for(const b of brands.filter(x=>hosts[x.name]&&validId(x.organization_id)&&['brl','cents'].includes(x.sample_unit))){
+  if(ads.length>=limit||requests>=8)break;
+  const org=b.organization_id;
+  try{
+   const brand=(await json(fetcher,url('/affiliate/brands/'+org),key)).data;
+   if(!complementaryBrand(brand)||brand.id!==org||!channelMatch(brand,channel).some(x=>Array.isArray(x.shortUrls)&&x.shortUrls.length&&!String(x.message??'').trim())){stats.blocked++;continue;}
+   const list=await json(fetcher,url('/affiliate/campaigns',{organizationId:org,status:'onTime',types:'Offer',limit:10}),key);
+   for(const c of (list.data||[]).filter(x=>live(x,org,now)&&x.offerType==='Spreadsheet')){
+    if(ads.length>=limit||requests>=8)break;
+    const detail=(await json(fetcher,url('/affiliate/campaigns/'+c.id),key)).data;
+    if(!live(detail,org,now)||detail.id!==c.id||detail.offerType!=='Spreadsheet')continue;
+    const u=new URL(detail.url);
+    if(u.protocol!=='https:'||u.hostname!=='cdn.lomadee.com.br'||u.username||u.password||u.port||u.search||u.hash||!u.pathname.endsWith('.csv'))continue;
+    const rows=parseOfferCsv(await limited(await fetcher(u.href,{redirect:'error',signal:AbortSignal.timeout(15000)}),256000),b.name);
+    stats.campaigns++;stats.rows+=rows.length;
+    for(const row of rows){
+     if(ads.length>=limit||requests>=8)break;
+     if(requests)await pause(6500);requests++;
+     const found=await json(fetcher,url('/affiliate/products',{organizationIds:org,search:row.name.slice(0,100),isAvailable:'true',limit:50}),key);
+     const p=matchOffer(row,found,b.name,org,b.sample_unit);
+     if(!p)continue;stats.matched++;
+     const expiry=iso(Math.min(Date.parse(detail.period.endAt),Date.parse(c.period.endAt),now.getTime()+2*3600000));
+     const candidate={...p,expiry,terms:'Preço promocional da campanha '+b.name+'; disponibilidade informada pelo catálogo oficial.',link:'https://lmdee.link/preview'};
+     if(!makeAd(candidate,groups,now))continue;
+     // Reservation before POST. A failed/ambiguous generation is not retried.
+     if(!await reserve('lomadee',p.url,p.price,expiry))continue;
+     const short=await json(fetcher,url('/affiliate/shortener/url'),key,{organizationId:org,type:'Custom',url:p.url,mdasc:'maisbarato_'+crypto.randomUUID().replaceAll('-','')});
+     const link=ownLomadeeLink(short,channel);if(!link){stats.errors++;continue;}
+     const ad=makeAd({...candidate,link},groups,now);
+     if(ad){ads.push(ad);stats.links++;}
+    }
+   }
+  }catch{stats.errors++;}
+ }
+ return {ads,stats};
+}
