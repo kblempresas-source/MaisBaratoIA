@@ -64,11 +64,12 @@ export async function generateMagaluBatch(env,ids,actor,now=new Date(),fetcher=f
  }
  if(!rows.length)return {created:0,existing:existing.length};
  if(new Set(rows.map(r=>r.code)).size!==rows.length)throw Error('Código repetido no lote');
+ if(await first(db,'SELECT id FROM magalu_batch_runs WHERE started_at>? LIMIT 1',new Date(now.getTime()-60000).toISOString()))throw Error('Limite de consultas Magalu');
  const account=resolvedMagalu(await request('/api/v1/links/resolve-store?store_name='+encodeURIComponent(store),null,fetcher));
  const batch=crypto.randomUUID(),at=now.toISOString();
  // Reserve once before POST, in a single D1 batch. A duplicate reservation aborts all writes.
- const lock=await db.batch([db.prepare("INSERT INTO magalu_batch_runs(id,started_at,state,count) SELECT ?,?,'running',? WHERE NOT EXISTS(SELECT 1 FROM magalu_batch_runs WHERE started_at>?)").bind(batch,at,rows.length,new Date(now.getTime()-60000).toISOString()),...rows.map(r=>db.prepare("INSERT INTO magalu_link_candidates(observation_id,batch_id,code,state,created_at,updated_at) VALUES(?,?,?,'requested',?,?)").bind(r.id,batch,r.code,at,at))]);
- if(lock[0].meta.changes!==1)throw Error('Limite de consultas Magalu');
+ const lock=await db.batch([db.prepare("INSERT INTO magalu_batch_runs(id,started_at,state,count) SELECT ?,?,'running',? WHERE NOT EXISTS(SELECT 1 FROM magalu_batch_runs WHERE started_at>?)").bind(batch,at,rows.length,new Date(now.getTime()-60000).toISOString()),...rows.map(r=>db.prepare("INSERT INTO magalu_link_candidates(observation_id,batch_id,code,state,created_at,updated_at) SELECT ?,?,?,'requested',?,? WHERE EXISTS(SELECT 1 FROM magalu_batch_runs WHERE id=?)").bind(r.id,batch,r.code,at,at,batch))]);
+ if(lock[0].meta.changes!==1||lock.slice(1).some(x=>x.meta.changes!==1))throw Error('Limite de consultas Magalu');
  try{
   const codes=rows.map(r=>r.code);
   const body=await request('/api/v1/links/bulk',{store_name:account.name,navigation_ids:codes,utm_campaign:'maisbarato_'+batch.replaceAll('-',''),utm_source:'whatsapp'},fetcher);
@@ -87,3 +88,12 @@ export async function confirmMagaluCandidate(env,oid,actor,now=new Date()){
  await saveAffiliateLink(env.DB,oid,c.url,'API Magalu: lote '+c.batch_id,actor,now,env,c.destination);
 }
 export async function magaluCandidates(db){return all(db,"SELECT c.observation_id,c.state,c.url,c.destination,c.code FROM magalu_link_candidates c JOIN price_observations o ON o.id=c.observation_id WHERE o.evidence_kind='manual_authorized' ORDER BY c.created_at DESC LIMIT 100");}
+
+export async function findMagaluCodes(db,raw,now=new Date()){
+ const codes=parseMagaluCodes(raw),marks=codes.map(()=>'?').join(',');
+ const rows=await all(db,`SELECT o.id,l.title,l.external_id FROM listings l JOIN price_observations o ON o.listing_id=l.id
+ WHERE l.provider='magalu' AND lower(l.external_id) IN (${marks}) AND o.evidence_kind='manual_authorized' AND o.available=1
+ AND o.observed_at>=? AND o.observed_at<=? AND (o.expires_at IS NULL OR o.expires_at>?)
+ AND o.id=(SELECT p.id FROM price_observations p WHERE p.listing_id=l.id AND p.evidence_kind=o.evidence_kind ORDER BY p.observed_at DESC LIMIT 1) LIMIT 100`,...codes,new Date(now.getTime()-6*3600000).toISOString(),now.toISOString(),now.toISOString());
+ return codes.map(code=>{const matches=rows.filter(r=>r.external_id.toLowerCase()===code);return {code,status:matches.length===1?'observed':matches.length?'ambiguous':'missing',id:matches.length===1?matches[0].id:null,title:matches.length===1?matches[0].title:null};});
+}
