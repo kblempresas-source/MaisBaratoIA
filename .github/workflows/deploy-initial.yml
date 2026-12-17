@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Testes essenciais (0.43.1 — indicador flutuante de rolagem na landing)
+      - name: Testes essenciais (0.43.1 — validar indicador de rolagem e propagação)
         run: npm run check && npm test
       - name: Validar runtime local antes da migração remota
         env:
