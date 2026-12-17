@@ -2,7 +2,7 @@
 import {diagnoseVariant} from './lomadee-sample-diagnostics.mjs';
 import {catalogSignal,minimumSaving} from '../src/offer-economics.js';
 const e=process.env;
-if(!e.LOMADEE_API_KEY||!e.CLOUDFLARE_API_TOKEN||!/^[a-f0-9]{32}$/i.test(e.CLOUDFLARE_ACCOUNT_ID||'')||!/^[a-f0-9]{36}$/i.test(e.MB_D1_ID||''))throw Error('Credenciais ausentes');
+if(!e.LOMADEE_API_KEY||!e.CLOUDFLARE_API_TOKEN||!/^[a-f0-9]{32}$/i.test(e.CLOUDFLARE_ACCOUNT_ID||'')||!/^[a-f0-9]{36}$/i.test(e.MB_D1_ID||''))throw Error('Configuração indisponível: '+JSON.stringify({lomadee:!!e.LOMADEE_API_KEY,cloudflare:!!e.CLOUDFLARE_API_TOKEN,accountFormat:/^[a-f0-9]{32}$/i.test(e.CLOUDFLARE_ACCOUNT_ID||''),dbFormat:/^[a-f0-9]{36}$/i.test(e.MB_D1_ID||'')}));
 const root='https://api.cloudflare.com/client/v4/accounts/'+e.CLOUDFLARE_ACCOUNT_ID+'/d1/database/'+e.MB_D1_ID;
 async function json(u,opts){const r=await fetch(u,{...opts,redirect:'error',signal:AbortSignal.timeout(20000)});if(!r.ok){await r.body?.cancel();throw Error('HTTP '+r.status);}return r.json();}
 const cf={authorization:'Bearer '+e.CLOUDFLARE_API_TOKEN,'content-type':'application/json'};
