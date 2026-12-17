@@ -121,10 +121,10 @@ export const communityArt=Object.freeze({
     "position": "center"
   },
   "cursos-produtos-digitais": {
-    "id": 4492189,
-    "source": "https://www.pexels.com/photo/focused-woman-using-laptop-while-attending-online-webinar-4492189/",
+    "id": 9159665,
+    "source": "https://www.pexels.com/photo/e-learning-with-a-laptop-and-a-book-on-a-floor-9159665/",
     "color": "#77d9bd",
-    "alt": "Estudo online com notebook e material de anotações",
+    "alt": "Pessoa estudando com notebook e materiais de leitura",
     "position": "center"
   },
   "religioso": {
