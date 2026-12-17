@@ -14,7 +14,7 @@ const known=Object.freeze({
  'mercado-livre':{mode:'authorized_import',docs:'https://developers.mercadolivre.com.br/crie-uma-aplicacao-no-mercado-livre',note:'API de afiliados indisponível segundo documentação pública; usar dados e links obtidos pelos meios permitidos.'},
  amazon:{mode:'authorized_import',docs:'https://associados.amazon.com.br/help/operating/policies',note:'Rastreamento de preços exige aprovação específica; não persistir catálogo, usar IA ou publicar sem autorização adequada.'},
  magalu:{mode:'authorized_import',docs:'https://ia.magalu.com.br/static/link.html',note:'API oficial de links testada; entrada de seleções promocionais autorizadas. Não é API de descoberta de catálogo.'},
- hotmart:{mode:'planned_digital',docs:'https://developers.hotmart.com/',note:'Produtos digitais. Cadastro disponível; coleta, links e integração de afiliado ainda não validados.'},
+ hotmart:{mode:'planned_digital',docs:'https://developers.hotmart.com/',note:'Produtos digitais. Central assistida disponível; API e atribuição de afiliado ainda não validadas.'},
  lomadee:{mode:'catalog_api',docs:'https://docs.lomadee.com.br/api-reference/affiliate/products/all',note:'Endpoint oficial de catálogo; requer products:read, condições de retenção e aprovação comercial.'}
 });
 export const providerCapabilities=()=>providerKeys.map(id=>({id,...known[id]}));
