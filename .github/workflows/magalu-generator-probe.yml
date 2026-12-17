@@ -36,3 +36,37 @@ jobs:
           }
           console.log('DOC_SCRIPTS '+scripts.length);
           JS
+      - name: Testar endpoint público em lote com um SKU real informado
+        if: github.run_attempt == 1
+        run: |
+          node --input-type=module <<'JS'
+          const root='https://ia.magalu.com.br';
+          const store='magazinein_1589922',code='242370900';
+          async function call(path,body){
+            const r=await fetch(root+path,{method:body?'POST':'GET',headers:{accept:'application/json',...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:'error',signal:AbortSignal.timeout(20000)});
+            const data=await r.json().catch(()=>null);
+            return {http:r.status,ok:r.ok,data};
+          }
+          const resolved=await call('/api/v1/links/resolve-store?store_name='+encodeURIComponent(store));
+          const d=resolved.data;
+          const matched=resolved.ok&&d?.status==='success'&&String(d.store_name||'').toLowerCase()===store&&/^[a-zA-Z0-9_-]{1,80}$/.test(String(d.promoter_id||''));
+          console.log('LOJA_RESOLVIDA '+JSON.stringify({http:resolved.http,matched,hasPromoter:!!d?.promoter_id}));
+          if(!matched)throw Error('Loja não resolvida de forma inequívoca; nenhum POST');
+          const response=await call('/api/v1/links/bulk',{store_name:store,navigation_ids:[code],utm_campaign:'maisbarato_piloto',utm_source:'whatsapp'});
+          const result=response.data;
+          const rows=Array.isArray(result?.links)?result.links:[];
+          const item=rows.length===1?rows[0]:null;
+          const sameCode=String(item?.navigation_id||'')===code;
+          let safeLink=null,canonicalMatches=false,host=null;
+          try{
+            const u=new URL(item?.affiliate_url);
+            host=u.hostname;
+            if(u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&['magazineluiza.onelink.me','www.magazineluiza.com.br','www.magazinevoce.com.br','magalu.com','www.magalu.com','magalu.app','www.magalu.app','magalu.io','www.magalu.io'].includes(u.hostname))safeLink=u.href;
+          }catch{}
+          try{const u=new URL(item?.canonical_product_url);canonicalMatches=u.protocol==='https:'&&['www.magazineluiza.com.br','www.magazinevoce.com.br'].includes(u.hostname)&&u.pathname.split('/').includes(code);}catch{}
+          const reportedPromoter=item?.promoter_id??result?.promoter_id;
+          const promoterConsistent=reportedPromoter==null?null:String(reportedPromoter)===String(d.promoter_id);
+          console.log('LOTE_TESTE '+JSON.stringify({http:response.http,ok:response.ok,rows:rows.length,sameCode,canonicalMatches,linkHost:host,linkRecognized:!!safeLink,promoterConsistent,fields:item?Object.keys(item):[],topFields:result?Object.keys(result):[]}));
+          if(!response.ok||!sameCode||!safeLink||promoterConsistent===false)throw Error('Resposta não validada; não repetir POST');
+          console.log('LINK_CANDIDATO '+JSON.stringify({url:safeLink,code,storeMatched:true}));
+          JS
