@@ -6,7 +6,7 @@ import {inviteUrl,inWindow,publicEligible,campaignKey} from '../src/domain.js';
 import worker from '../src/worker.js';
 function fixture(){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');
- for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql','0010_review_queue.sql','0011_commercial_priority.sql','0012_lomadee_api.sql','0013_lomadee_reconciliation.sql','0014_admin_sessions.sql','0015_site_settings.sql','0016_religious_community.sql','0017_category_provenance.sql','0018_hybrid_integrations.sql','0019_assisted_publication.sql','0020_offer_economics.sql','0021_external_price_checks.sql','0022_platform_promotions.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
+ for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql','0010_review_queue.sql','0011_commercial_priority.sql','0012_lomadee_api.sql','0013_lomadee_reconciliation.sql','0014_admin_sessions.sql','0015_site_settings.sql','0016_religious_community.sql','0017_category_provenance.sql','0018_hybrid_integrations.sql','0019_assisted_publication.sql','0020_offer_economics.sql','0021_external_price_checks.sql','0022_platform_promotions.sql','0023_magalu_batches.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
  const prepare=sql=>({bind(...args){return {first:async()=>sqlite.prepare(sql).get(...args)??null,all:async()=>({results:sqlite.prepare(sql).all(...args)}),run:async()=>({meta:{changes:sqlite.prepare(sql).run(...args).changes}})};}});
  const DB={prepare,async batch(stmts){sqlite.exec('BEGIN');try{const out=[];for(const s of stmts)out.push(await s.run());sqlite.exec('COMMIT');return out;}catch(e){sqlite.exec('ROLLBACK');throw e;}}};
  const env={DB,APP_ENV:'dev',AUTH_MODE:'access',ACCESS_AUD:'test-aud',ADMIN_EMAILS:'admin@example.test'};
@@ -418,4 +418,34 @@ test('Magalu OneLink preserva URL original, exige destino equivalente e rejeita 
  assert.equal(magaluLinkForObservation(link,null,'12345'),null);
  assert.equal(magaluLinkForObservation(link.replace('onelink.me','onelink.me.example.test'),dest,'12345'),null);
  assert.equal(magaluLinkForObservation(link+'?x=1',dest,'12345'),null);
+});
+
+import {parseMagaluCodes,resolvedMagalu,normalizeMagaluBatch,generateMagaluBatch,confirmMagaluCandidate,findMagaluCodes} from '../src/magalu-batch.js';
+test('Magalu lote: códigos oficiais, alias e promotor exatos, sem preço presumido',()=>{
+ const codes=parseMagaluCodes('12345, 12345; https://www.magazineluiza.com.br/panela/p/67890/ud/pan/');
+ assert.deepEqual(codes,['12345','67890']);assert.throws(()=>parseMagaluCodes('https://example.test/p/12345'));
+ const account=resolvedMagalu({status:'success',store_name:'in_1589922',input_name:'magazinein_1589922',promoter_id:'123'});
+ assert.throws(()=>resolvedMagalu({status:'success',store_name:'outra',promoter_id:'123'}));
+ const item={navigation_id:'12345',promoter_id:'123',canonical_product_url:'https://www.magazineluiza.com.br/panela/p/12345/ud/pan/',affiliate_url:'https://magazineluiza.onelink.me/589508454/abc12345',price:999};
+ const body={store_name:'in_1589922',promoter_id:'123',links:[item]};
+ assert.deepEqual(normalizeMagaluBatch(body,['12345'],account,'magazineluiza.onelink.me').get('12345'),{href:item.affiliate_url,dest:item.canonical_product_url});
+ assert.throws(()=>normalizeMagaluBatch({...body,promoter_id:'outro'},['12345'],account,'magazineluiza.onelink.me'));
+ assert.throws(()=>normalizeMagaluBatch({...body,links:[{...item,navigation_id:'67890'}]},['12345'],account,'magazineluiza.onelink.me'));
+});
+test('Magalu lote: elegibilidade, trava de repetição, confirmação e fila desligada',async()=>{
+ const f=fixture(),db=f.env.DB,now=new Date('2026-12-17T15:00:00Z');
+ const env={...f.env,APP_ENV:'production',COMMERCIAL_ENABLED:'true',MAGALU_LINKS_ENABLED:'true'};
+ f.sqlite.exec("UPDATE settings SET enabled=1,days_mask=127,start_minute=0,end_minute=1439; UPDATE provider_policies SET catalog=1,links=1,channel_allowed=1,history_allowed=1,retention_days=365,verified_at='2026-12-17',evidence='fixture',affiliate_hosts='magazineluiza.onelink.me' WHERE provider='magalu'; INSERT INTO listings(id,provider,external_id,variant,title,category,merchant,condition) VALUES('mag-list','magalu','12345','v','Panela','Casa','Magalu','new')");
+ f.sqlite.prepare("INSERT INTO price_observations(id,listing_id,source_ref,observed_at,price_cents,available,evidence_kind) VALUES('mag-o','mag-list','fixture',?,1000,1,'manual_authorized')").run(now.toISOString());
+ let calls=0;const dest='https://www.magazineluiza.com.br/panela/p/12345/ud/pan/',href='https://magazineluiza.onelink.me/589508454/abc12345';
+ const fake=async(url,opts)=>{calls++;assert.equal(new URL(url).hostname,'ia.magalu.com.br');return url.includes('resolve-store')?Response.json({status:'success',store_name:'in_1589922',promoter_id:'123'}):Response.json({store_name:'in_1589922',promoter_id:'123',links:[{navigation_id:'12345',promoter_id:'123',canonical_product_url:dest,affiliate_url:href}]});};
+ await assert.rejects(generateMagaluBatch(env,['mag-o'],'admin',now,fake));assert.equal(calls,0);
+ assert.equal((await findMagaluCodes(db,'12345 98765',now))[0].status,'observed');
+ await savePlatformPromotion(db,new URLSearchParams({observation:'mag-o',reference_cents:'1500',effective_cents:'1000',source_url:dest,label:'Promoção oficial',conditions:'Pagamento à vista',evidence:'Fixture de promoção explícita e estoque',attested:'on'}),'admin',now);
+ assert.deepEqual(await generateMagaluBatch(env,['mag-o'],'admin',now,fake),{created:1,existing:0});assert.equal(calls,2);
+ assert.deepEqual(await generateMagaluBatch(env,['mag-o'],'admin',now,fake),{created:0,existing:1});assert.equal(calls,2);
+ assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM affiliate_links').get().n,0);
+ await confirmMagaluCandidate(env,'mag-o','admin',now);
+ assert.equal(f.sqlite.prepare('SELECT url FROM affiliate_links').get().url,href);
+ assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM assisted_publications').get().n,0);
 });
