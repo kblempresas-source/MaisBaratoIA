@@ -449,3 +449,23 @@ test('Magalu lote: elegibilidade, trava de repetição, confirmação e fila des
  assert.equal(f.sqlite.prepare('SELECT url FROM affiliate_links').get().url,href);
  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM assisted_publications').get().n,0);
 });
+
+import {parseMagaluPromotions,importMagaluPromotions} from '../src/magalu-intake.js';
+test('Magalu entrada promocional: valores BRL explícitos, promoção e produto, sem aprovação por preço normal',async()=>{
+ const f=fixture(),db=f.env.DB,now=new Date('2026-12-17T15:00:00Z');
+ const url='https://www.magazineluiza.com.br/panela/p/12345/ud/pan/';
+ const line=[url,'Panela 3L','azul','Magalu','Casa','99,90','129,90','Oferta oficial','Pagamento à vista'].join('\t');
+ const source='Seleção oficial conferida em 17/12/2026';
+ const rows=parseMagaluPromotions(line,source,now);assert.equal(rows[0].price,9990);assert.equal(rows[0].ref,12990);
+ assert.throws(()=>parseMagaluPromotions(line+'\n'+line,source,now));
+ assert.throws(()=>parseMagaluPromotions(line.replace('129,90','99,90'),source,now));
+ assert.throws(()=>parseMagaluPromotions(line.replace('Oferta oficial','Preço normal'),source,now));
+ const form=new URLSearchParams({rows:line,source_ref:source,attested:'on'});
+ await assert.rejects(importMagaluPromotions(f.env,form,'admin',now));
+ const env={...f.env,APP_ENV:'production',COMMERCIAL_ENABLED:'true',MAGALU_CATALOG_ENABLED:'true'};
+ f.sqlite.exec("UPDATE provider_policies SET catalog=1,history_allowed=1,retention_days=365,verified_at='2026-12-17',evidence='fixture' WHERE provider='magalu'");
+ const result=await importMagaluPromotions(env,form,'admin',now);assert.equal(result[0].state,'eligible');
+ assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM affiliate_links').get().n,0);
+ assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM assisted_publications').get().n,0);
+ assert.equal((await importMagaluPromotions(env,form,'admin',now))[0].state,'duplicate');
+});
