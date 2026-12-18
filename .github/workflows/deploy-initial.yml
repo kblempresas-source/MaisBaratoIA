@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Testes essenciais (0.44.2 — categoria correta por grupo)
+      - name: Testes essenciais (0.45.0 — Telegram: envio por categoria, landing e painel)
         run: npm run check && npm test
       - name: Validar runtime local antes da migração remota
         env:
@@ -43,16 +43,17 @@ jobs:
       - name: Aplicar migrações
         run: npm run db:production
       # Catálogo validado em workflow independente, sem competir pelo limite de consultas da API.
-      - name: Atualizar Worker com credencial Lomadee protegida
+      - name: Atualizar Worker com credenciais protegidas (Lomadee e, se cadastrado, bot do Telegram)
         env:
           LOMADEE_API_KEY: ${{ secrets.LOMADEE_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         shell: bash
         run: |
           umask 077
           file="$(mktemp)"
           trap 'rm -f "$file"' EXIT
           export MB_SECRET_FILE="$file"
-          node -e 'if(!process.env.LOMADEE_API_KEY)process.exit(1);require("fs").writeFileSync(process.env.MB_SECRET_FILE,JSON.stringify({LOMADEE_API_KEY:process.env.LOMADEE_API_KEY}),{mode:0o600})'
+          node -e 'if(!process.env.LOMADEE_API_KEY)process.exit(1);require("fs").writeFileSync(process.env.MB_SECRET_FILE,JSON.stringify({LOMADEE_API_KEY:process.env.LOMADEE_API_KEY,...(process.env.TELEGRAM_BOT_TOKEN?{TELEGRAM_BOT_TOKEN:process.env.TELEGRAM_BOT_TOKEN}:{})}),{mode:0o600})'
           npm run deploy:production -- --keep-vars --secrets-file "$file"
       - name: Conferir site e acesso
         run: node scripts/deploy-smoke.mjs

@@ -1,4 +1,4 @@
-import {campaignKey,campaignInput,validSlug,publicEligible,inviteUrl,communityInput,settingsInput,integer,textField,localParts} from './domain.js';
+import {campaignKey,campaignInput,validSlug,publicEligible,inviteUrl,telegramUrl,communityInput,settingsInput,integer,textField,localParts} from './domain.js';
 import {page,landing,adminPage} from './views.js';
 import {storeObservation,radar} from './catalog.js';
 import {radarPage} from './radar-view.js';
@@ -31,6 +31,7 @@ import {importCommissionReport} from './reports.js';
 import {commercialRanking,saveCommissionTerms} from './priority.js';
 import {magaluFeedUrl} from './magalu-auto.js';
 import {autoAdCycle,autoAdRows,autoAdPanel} from './auto-ad-store.js';
+import {telegramData,telegramPage,telegramDispatch,detectTelegramChats,addTelegramChat,telegramInvite,saveTelegramChat,removeTelegramChat,testTelegramChat} from './telegram.js';
 import {dailyDeskGroups,dailyDeskPage,prepareDailyDrafts,lookupDailyLomadee} from './daily-desk.js';
 import {dailyCoverage} from './daily-coverage.js';
 import {priorityPage} from './priority-view.js';
@@ -102,6 +103,7 @@ async function admin(req,env,ctx,url){
   if(!allowed)return error('Permissão insuficiente.',403);
  }
  if(req.method==='GET'&&p==='/admin/daily-desk'){const g=await dailyDeskGroups(db);return html(dailyDeskPage(g,[],[],autoAdPanel(await autoAdRows(db),g,env.APP_ENV==='production'&&env.AUTO_HUNT_ENABLED==='true',Boolean(magaluFeedUrl(env))||(env.MAGALU_RESEARCH_ENABLED==='true'||env.MAGALU_RESEARCH_ENABLED===true))),200,{'x-robots-tag':'noindex, nofollow','cache-control':'no-store'});}
+ if(req.method==='GET'&&p==='/admin/telegram')return html(telegramPage(await telegramData(env),url.searchParams.get('msg')||''),200,{'x-robots-tag':'noindex, nofollow','cache-control':'no-store'});
  if(req.method==='GET'&&p==='/admin/priority'){const rows=await commercialRanking(db);return html(priorityPage(rows,await dailyCoverage(db,rows)),200,{'x-robots-tag':'noindex, nofollow'});}
  if(req.method==='GET'&&p==='/admin/setup')return html(setupPage(await setupData(env),url.origin),200,{'x-robots-tag':'noindex, nofollow'});
  if(req.method==='GET'&&p==='/admin/pipeline')return html(pipelinePage(await pipelineData(env)),200,{'x-robots-tag':'noindex, nofollow'});
@@ -125,6 +127,17 @@ async function admin(req,env,ctx,url){
  let f;try{f=await form(req);}catch{return error('Solicitação inválida.',400);}
  if(p==='/admin/setup/site'){try{return await saveSiteSettings(env,f,actor)?redirect('/admin/setup'):error('Configuração alterada. Reabra o painel.',409);}catch(e){return error(/inválid|Configure/.test(e.message)?e.message:'Não foi possível salvar configuração.',400);}}
  if(p==='/admin/daily-desk'){try{const groups=await dailyDeskGroups(db);if(f.get('mode')==='auto'){const result=await autoAdCycle(env,new Date(),(...args)=>globalThis.fetch(...args),undefined,false,true);const response=redirect('/admin/daily-desk');response.headers.set('x-mb-auto-summary',JSON.stringify(result));return response;}if(f.get('mode')==='search'){if(f.get('attested')!=='on')throw Error('Confirme consulta autorizada');return html(dailyDeskPage(groups,[],await lookupDailyLomadee(env,f.get('query'))),200,{'cache-control':'no-store','x-robots-tag':'noindex, nofollow'});}if(f.get('mode')!=='draft')throw Error('Modo inválido');return html(dailyDeskPage(groups,prepareDailyDrafts(f,groups)),200,{'cache-control':'no-store','x-robots-tag':'noindex, nofollow'});}catch(e){return error(/inválid|Confirme|Promoção|Cupom|duplicado|colunas|ofertas|indisponível|confirmadas/.test(e.message)?e.message:'Não foi possível preparar ofertas.',400);}}
+ if(p==='/admin/telegram'){try{const action=f.get('action'),fx=(...a)=>globalThis.fetch(...a);let msg='Salvo.';
+  if(action==='detect')msg='Grupos e canais detectados: '+await detectTelegramChats(env,fx);
+  else if(action==='add'){await addTelegramChat(env,f.get('chat_id'),fx);msg='Destino adicionado.';}
+  else if(action==='save'){if(!await saveTelegramChat(db,f,(await all(db,'SELECT slug FROM communities')).map(x=>x.slug)))throw Error('Destino inválido');await audit(db,actor,'telegram.save',String(f.get('chat_id'))).run();}
+  else if(action==='remove'){await removeTelegramChat(db,f.get('chat_id'));msg='Destino removido.';}
+  else if(action==='invite'){await telegramInvite(env,f.get('chat_id'),fx);msg='Convite do Telegram salvo na comunidade; o botão aparece na landing.';}
+  else if(action==='test'){await testTelegramChat(env,f.get('chat_id'),fx);msg='Mensagem de teste enviada.';}
+  else if(action==='send'){const r=await telegramDispatch(env,new Date(),fx);msg='Envio: '+r.state+(r.state==='done'?' · enviados '+r.sent+' · falhas '+r.failed+(r.retry?' · limite do Telegram, nova tentativa no próximo ciclo':''):'');}
+  else throw Error('Ação inválida');
+  return redirect('/admin/telegram?msg='+encodeURIComponent(msg));
+ }catch(e){return error(/inválid|Telegram|Destino|Ação/.test(e.message)?e.message:'Não foi possível concluir a ação do Telegram.',400);}}
  if(p==='/admin/priority'){try{return await saveCommissionTerms(db,f,actor)?redirect('/admin/priority'):error('Registro alterado.',409);}catch(e){return error(/inválid|Confirme|limite/.test(e.message)?e.message:'Não foi possível registrar condições.',400);}}
  if(p==='/admin/pipeline'){try{const summary=await pipelineCycle(env,actor);return html(pipelinePage(await pipelineData(env),summary));}catch{return error('Ciclo simulado indisponível.',403);}}
  if(p.startsWith('/admin/assisted/')){try{const action=p.slice('/admin/assisted/'.length);if(action==='enqueue'){const id=await enqueueAssisted(env,f,actor);return id?redirect('/admin/assisted'):error('Tarefa duplicada ou limite atingido.',409);}const result=await assistedAction(env,action,f,actor);if(!result)return error('Tarefa indisponível.',409);return action==='handoff'?html(assistedPage(await assistedRows(env),env,result)):redirect('/admin/assisted');}catch(e){return error(/Confirme|inválid|desativada|desatualizada|expirada|indisponível/.test(e.message)?e.message:'Não foi possível preparar entrega.',400);}}
@@ -210,24 +223,24 @@ async function admin(req,env,ctx,url){
  return redirect('/admin?saved=1');
 }
 export default {
- async scheduled(controller,env,ctx){ctx.waitUntil((async()=>{const resolved=await resolveLomadeeRegistry(env),now=new Date(controller.scheduledTime);const researchOnly=now.getUTCMinutes()!==0||now.getUTCHours()%2!==0;await autoAdCycle(resolved,now,(...args)=>globalThis.fetch(...args),undefined,researchOnly);if(!researchOnly)await scheduledCycle(resolved,now);})());},
+ async scheduled(controller,env,ctx){ctx.waitUntil((async()=>{const resolved=await resolveLomadeeRegistry(env),now=new Date(controller.scheduledTime);const researchOnly=now.getUTCMinutes()!==0||now.getUTCHours()%2!==0;await autoAdCycle(resolved,now,(...args)=>globalThis.fetch(...args),undefined,researchOnly);await telegramDispatch(resolved,now,(...args)=>globalThis.fetch(...args)).catch(()=>{});if(!researchOnly)await scheduledCycle(resolved,now);})());},
  async fetch(req,env,ctx){
   const url=new URL(req.url),p=url.pathname;
   try{
    if(['/', '/robots.txt','/sitemap.xml','/privacidade'].includes(p)||p.startsWith('/entrar/'))env=await publicEnvironment(env);
-   if(p==='/health'&&req.method==='GET'){if(!await first(env.DB,'SELECT id FROM settings WHERE id=1'))return error('Banco indisponível.',503);return new Response(JSON.stringify({ok:true,version:'0.44.2',commercial:false,magaluResearch:env.MAGALU_RESEARCH_ENABLED==='true'||env.MAGALU_RESEARCH_ENABLED===true}),{headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});}
+   if(p==='/health'&&req.method==='GET'){if(!await first(env.DB,'SELECT id FROM settings WHERE id=1'))return error('Banco indisponível.',503);return new Response(JSON.stringify({ok:true,version:'0.45.0',commercial:false,magaluResearch:env.MAGALU_RESEARCH_ENABLED==='true'||env.MAGALU_RESEARCH_ENABLED===true}),{headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});}
    if(p==='/robots.txt'&&req.method==='GET')return new Response(launchReady(env)?'User-agent: *\nDisallow: /admin\nDisallow: /api/\nDisallow: /entrar/\nSitemap: '+canonicalOrigin(env.PUBLIC_ORIGIN)+'/sitemap.xml\n':'User-agent: *\nDisallow: /\n',{headers:{'content-type':'text/plain; charset=utf-8'}});
    if(p==='/sitemap.xml'&&req.method==='GET')return launchReady(env)?new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>'+e(canonicalOrigin(env.PUBLIC_ORIGIN))+'/</loc></url></urlset>',{headers:{'content-type':'application/xml; charset=utf-8'}}):error('Não publicado.',404);
    if(p==='/favicon.svg'&&req.method==='GET')return new Response('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#12683a"/><path d="M14 43V21h7l11 13 11-13h7v22h-8V32l-10 11-10-11v11z" fill="#fff"/></svg>',{headers:{'content-type':'image/svg+xml','cache-control':'public,max-age=86400','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'"}});
 
-   if(p==='/privacidade'&&req.method==='GET'){const priv=privacyConfig(env);return html(page('Privacidade — MaisBarato IA','<h1>Privacidade e transparência</h1><div class="card"><p>Não exigimos cadastro para escolher uma comunidade. Nesta versão, registramos contagens agregadas de visitas e cliques por dia e código de campanha, sem coletar números de telefone ou conteúdo das conversas.</p><p>Ao entrar em um grupo, você será direcionado ao WhatsApp e estará sujeito às suas regras e políticas. Podemos receber comissões de afiliados; não realizamos o checkout.</p>'+(priv?'<p>Responsável: '+e(priv.controller)+'. Contato para solicitações de privacidade: '+e(priv.email)+'.</p>':'<p>Política preliminar: identificação e contato pendentes.</p>')+'<p>As contagens servem para medir aquisição. Solicitações administrativas, registros de segurança e dados de operação são acessíveis somente a usuários autorizados. A landing utiliza fotografias ilustrativas hospedadas na Pexels; o navegador carrega essas imagens diretamente, sem enviar o endereço da página como referência. A Pexels e demais serviços externos seguem políticas próprias.</p></div>',{noindex:true}));}
+   if(p==='/privacidade'&&req.method==='GET'){const priv=privacyConfig(env);return html(page('Privacidade — MaisBarato IA','<h1>Privacidade e transparência</h1><div class="card"><p>Não exigimos cadastro para escolher uma comunidade. Nesta versão, registramos contagens agregadas de visitas e cliques por dia e código de campanha, sem coletar números de telefone ou conteúdo das conversas.</p><p>Ao entrar em um grupo, você será direcionado ao WhatsApp ou ao Telegram, conforme sua escolha, e estará sujeito às regras e políticas desse aplicativo. Podemos receber comissões de afiliados; não realizamos o checkout.</p>'+(priv?'<p>Responsável: '+e(priv.controller)+'. Contato para solicitações de privacidade: '+e(priv.email)+'.</p>':'<p>Política preliminar: identificação e contato pendentes.</p>')+'<p>As contagens servem para medir aquisição. Solicitações administrativas, registros de segurança e dados de operação são acessíveis somente a usuários autorizados. A landing utiliza fotografias ilustrativas hospedadas na Pexels; o navegador carrega essas imagens diretamente, sem enviar o endereço da página como referência. A Pexels e demais serviços externos seguem políticas próprias.</p></div>',{noindex:true}));}
    if(p.startsWith('/api/devices/'))return await deviceAPI(req,env,p);
    if(p==='/admin'||p.startsWith('/admin/'))return await admin(req,env,ctx,url);
    if(p==='/'&&req.method==='GET'){
     const campaign=await recordCampaign(env.DB,campaignKey(url.searchParams.get('utm_campaign')||url.searchParams.get('ref')));
-    const groups=env.APP_ENV==='production'&&!launchReady(env)?[]:(await all(env.DB,"SELECT slug,name,kind,description,icon,status,invite_url,invite_verified,admins_confirmed FROM communities WHERE status='active' AND invite_verified=1 AND admins_confirmed=1 ORDER BY featured DESC,sort_order,slug")).filter(publicEligible);
+    const groups=env.APP_ENV==='production'&&!launchReady(env)?[]:(await all(env.DB,"SELECT slug,name,kind,description,icon,status,invite_url,invite_verified,admins_confirmed,telegram_url FROM communities WHERE status='active' AND invite_verified=1 AND admins_confirmed=1 ORDER BY featured DESC,sort_order,slug")).filter(publicEligible);
     if(!/bot|crawler|spider|preview/i.test(req.headers.get('user-agent')||'')&&!req.headers.get('purpose')&&!url.searchParams.has('q')&&await recordAllowed(req,env))background(ctx,event(env.DB,'landing_view','',campaign));
-    return html(landing(groups,campaign,(url.searchParams.get('q')||'').slice(0,80),!launchReady(env),launchReady(env)?canonicalOrigin(env.PUBLIC_ORIGIN):null),200,{'content-security-policy':headers['content-security-policy'].replace("form-action 'self'","form-action 'self' https://chat.whatsapp.com").replace("img-src 'self'","img-src 'self' https://images.pexels.com")});
+    return html(landing(groups,campaign,(url.searchParams.get('q')||'').slice(0,80),!launchReady(env),launchReady(env)?canonicalOrigin(env.PUBLIC_ORIGIN):null),200,{'content-security-policy':headers['content-security-policy'].replace("form-action 'self'","form-action 'self' https://chat.whatsapp.com https://t.me").replace("img-src 'self'","img-src 'self' https://images.pexels.com")});
    }
    if(p.startsWith('/entrar/')&&req.method==='POST'){
     if(env.APP_ENV==='production'&&!launchReady(env))return error('Comunidades ainda não publicadas.',404);
@@ -235,8 +248,10 @@ export default {
     let f;try{f=await form(req);}catch{return error('Solicitação inválida.');}
     const g=await first(env.DB,'SELECT * FROM communities WHERE slug=?',slug);
     if(!g||!publicEligible(g))return error('Esta comunidade está indisponível no momento.',404);
-    if(await recordAllowed(req,env))background(ctx,event(env.DB,'community_click',slug,await recordCampaign(env.DB,campaignKey(f.get('campaign')))));
-    return redirect(inviteUrl(g.invite_url));
+    // Telegram clicks share the click event, attributed as "<slug>@telegram".
+    const tg=f.get('channel')==='telegram'?telegramUrl(g.telegram_url):null;if(f.get('channel')==='telegram'&&!tg)return error('Esta comunidade ainda não tem grupo no Telegram.',404);
+    if(await recordAllowed(req,env))background(ctx,event(env.DB,'community_click',tg?slug+'@telegram':slug,await recordCampaign(env.DB,campaignKey(f.get('campaign')))));
+    return redirect(tg||inviteUrl(g.invite_url));
    }
    return error('Página não encontrada.',404);
   }catch{return error('Serviço temporariamente indisponível.',503);}

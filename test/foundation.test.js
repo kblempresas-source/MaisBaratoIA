@@ -6,7 +6,7 @@ import {inviteUrl,inWindow,publicEligible,campaignKey} from '../src/domain.js';
 import worker from '../src/worker.js';
 function fixture(){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');
- for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql','0010_review_queue.sql','0011_commercial_priority.sql','0012_lomadee_api.sql','0013_lomadee_reconciliation.sql','0014_admin_sessions.sql','0015_site_settings.sql','0016_religious_community.sql','0017_category_provenance.sql','0018_hybrid_integrations.sql','0019_assisted_publication.sql','0020_offer_economics.sql','0021_external_price_checks.sql','0022_platform_promotions.sql','0023_magalu_batches.sql','0024_digital_community.sql','0025_hotmart_provider.sql','0026_hotmart_candidates.sql','0027_daily_supplier_coverage.sql','0028_auto_ads.sql','0029_magalu_auto.sql','0030_auto_ad_run_stats.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
+ for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql','0010_review_queue.sql','0011_commercial_priority.sql','0012_lomadee_api.sql','0013_lomadee_reconciliation.sql','0014_admin_sessions.sql','0015_site_settings.sql','0016_religious_community.sql','0017_category_provenance.sql','0018_hybrid_integrations.sql','0019_assisted_publication.sql','0020_offer_economics.sql','0021_external_price_checks.sql','0022_platform_promotions.sql','0023_magalu_batches.sql','0024_digital_community.sql','0025_hotmart_provider.sql','0026_hotmart_candidates.sql','0027_daily_supplier_coverage.sql','0028_auto_ads.sql','0029_magalu_auto.sql','0030_auto_ad_run_stats.sql','0031_telegram.sql','0032_community_telegram.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
  const prepare=sql=>({bind(...args){return {first:async()=>sqlite.prepare(sql).get(...args)??null,all:async()=>({results:sqlite.prepare(sql).all(...args)}),run:async()=>({meta:{changes:sqlite.prepare(sql).run(...args).changes}})};}});
  const DB={prepare,async batch(stmts){sqlite.exec('BEGIN');try{const out=[];for(const s of stmts)out.push(await s.run());sqlite.exec('COMMIT');return out;}catch(e){sqlite.exec('ROLLBACK');throw e;}}};
  const env={DB,APP_ENV:'dev',AUTH_MODE:'access',ACCESS_AUD:'test-aud',ADMIN_EMAILS:'admin@example.test'};
@@ -654,4 +654,15 @@ test('classificação por grupo: colecionáveis adultos fora do infantil e brinq
  assert.equal(classifyLomadee('Mesa de Água Árvore Divertida - Xalingo',[]).segment,'mundo-infantil');
  assert.equal(classifyLomadee('Pelúcia Tartarugas Ninjas - Donatello',[]).segment,'mundo-infantil');
  assert.equal(classifyLomadee('Escorredor de Louças Brinox Suprema 16 Pratos',[]).segment,'casa-utilidades');
+});
+test('landing oferece Telegram quando a comunidade tem convite e redireciona com clique medido',async()=>{const f=fixture();
+ const body={version:'1',name:'Tecnologia',kind:'segment',description:'Ofertas úteis de tecnologia',status:'active',invite_url:'https://chat.whatsapp.com/abcdefghijk123',invite_verified:'on',admins_confirmed:'on',sort_order:'1',min_score:'75',daily_limit:'3',interval_minutes:'60',cooldown_hours:'72'};
+ assert.equal((await f.post('/admin/communities/tecnologia',{...body,telegram_url:'https://evil.test/+abc'})).status,400);
+ assert.equal((await f.post('/admin/communities/tecnologia',{...body,telegram_url:'https://t.me/+AbCdEfGhIjK123'})).status,303);
+ const page=await (await f.call('/')).text();assert.match(page,/Entrar no Telegram/);assert.match(page,/Entrar no WhatsApp/);assert.doesNotMatch(page,/AbCdEfGhIjK123/);
+ const r=await f.post('/entrar/tecnologia',{channel:'telegram'});assert.equal(r.status,303);assert.equal(r.headers.get('location'),'https://t.me/+AbCdEfGhIjK123');
+ await Promise.all(f.pending);assert.equal(f.sqlite.prepare("SELECT count FROM analytics_daily WHERE community_slug='tecnologia@telegram'").get().count,1);
+ assert.equal((await f.post('/entrar/tecnologia',{})).headers.get('location'),'https://chat.whatsapp.com/abcdefghijk123');
+ f.sqlite.exec("UPDATE communities SET telegram_url=NULL WHERE slug='tecnologia'");assert.equal((await f.post('/entrar/tecnologia',{channel:'telegram'})).status,404);
+ assert.doesNotMatch(await (await f.call('/')).text(),/Entrar no Telegram/);
 });
