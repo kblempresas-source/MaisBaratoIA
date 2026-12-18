@@ -55,7 +55,7 @@ export function matchCommunities(o,analysis,groups,global,now=new Date()){
   const original=list(String(o.category_original||'').replaceAll(' > ',','));const cats=[cat,...original];
   if(include.length&&!cats.some(c=>include.includes(c))||cats.some(c=>exclude.includes(c))||providers.length&&!providers.includes(o.provider))return false;
   // Only an internally classified, matching segment can use the default when no custom taxonomy exists.
-  if(g.kind==='segment'&&!include.length&&!(['title_rule','store_category'].includes(o.category_source)&&o.category_segment===g.slug))return false;
+  if(g.kind==='segment'&&!include.length&&!(['title_rule','store_category','ai'].includes(o.category_source)&&o.category_segment===g.slug))return false;
   const rule={enabled:1,days_mask:g.days_mask??global.days_mask,start_minute:g.start_minute??global.start_minute,end_minute:g.end_minute??global.end_minute};
   return inWindow(rule,now);
  }).map(g=>g.slug);

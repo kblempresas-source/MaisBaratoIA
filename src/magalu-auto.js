@@ -60,8 +60,10 @@ export function magaluBatchAds(body,rows,account,groups,remaining,now=new Date()
   if(!link||magaluCode(dest)!==code||!title||Date.parse(row.expiry)<=now.getTime()||price.reference-price.current<1000||(price.reference-price.current)/price.reference<MAGALU_MIN_PCT){stats.rejected++;continue;}
   const u=new URL(dest),parts=u.pathname.split('/'),dept=parts[parts.indexOf('p')+2],cat=cats[dept];let cl=classifyLomadee(title,cat?[cat]:[]);
   if(cl&&!cl.segment&&segments[dept])cl={...cl,segment:segments[dept],category_source:'store_category'};
+  // Official department beats a single loose title word (18/12: Mega Bloks "Bolsa de Construção" in Brinquedos went to Moda).
+  else if(cl&&cl.segment&&segments[dept]&&cl.segment!==segments[dept])cl={...cl,segment:segments[dept],category_source:'store_category'};
   if(!cl){stats.rejected++;continue;}
-  const ad=makeAd({provider:'magalu',title,merchant:row.seller,url:dest,price:price.current,reference:price.reference,category:cl.category,category_source:cl.category_source,category_original:cl.category_original,category_segment:cl.segment,expiry:row.expiry,terms:'Vendido por '+row.seller+'. '+row.terms+'; preço confirmado na API Magalu. '+(row.research?'Opção de compra exibida na página pesquisada; estoque e entrega por CEP não confirmados.':'Disponibilidade conforme fonte autorizada, sujeita a alteração.'),link,basis:'catalog_reference'},groups,now);
+  const ad=makeAd({provider:'magalu',title,merchant:row.seller,url:dest,price:price.current,reference:price.reference,category:cl.category,category_source:cl.category_source,category_original:cl.category_original,category_segment:cl.segment,category_hint:cat||'',expiry:row.expiry,terms:'Vendido por '+row.seller+'. '+row.terms+'; preço confirmado na API Magalu. '+(row.research?'Opção de compra exibida na página pesquisada; estoque e entrega por CEP não confirmados.':'Disponibilidade conforme fonte autorizada, sujeita a alteração.'),link,basis:'catalog_reference'},groups,now);
   if(!ad){stats.noGroup++;continue;}
   if(row.research)ad.draft=ad.draft.replace('Referência informada no catálogo:','Referência anunciada na página da loja:');
   ad.groups=ad.groups.filter(g=>(remaining[g]??3)>0);if(!ad.groups.length){stats.quotaFull++;continue;}
