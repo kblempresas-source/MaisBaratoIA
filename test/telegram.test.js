@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync,readdirSync} from 'node:fs';
+import {DatabaseSync} from 'node:sqlite';
+import {telegramDispatch,detectTelegramChats,saveTelegramChat,telegramToken,validChatId,telegramPage,telegramData} from '../src/telegram.js';
+const TOKEN='123456789:'+'A'.repeat(35);
+function fixture(){
+ const sqlite=new DatabaseSync(':memory:');
+ for(const file of readdirSync(new URL('../migrations/',import.meta.url)).filter(f=>f.endsWith('.sql')).sort())sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
+ const prepare=sql=>({bind(...args){return {first:async()=>sqlite.prepare(sql).get(...args)??null,all:async()=>({results:sqlite.prepare(sql).all(...args)}),run:async()=>({meta:{changes:sqlite.prepare(sql).run(...args).changes}})};}});
+ const env={DB:{prepare},APP_ENV:'production',TELEGRAM_BOT_TOKEN:TOKEN};
+ return {sqlite,env};
+}
+const now=new Date('2026-12-18T14:00:00Z'); // 10h em MS
+function fakeTelegram(handler=()=>({ok:true,result:{message_id:1}})){
+ const calls=[];
+ const fetcher=async(url,opts)=>{const method=url.split('/').pop();const body=JSON.parse(opts.body);calls.push({method,body,url});const r=handler(method,body);return new Response(JSON.stringify(r),{status:r.ok?200:(r.error_code||400)});};
+ return {calls,fetcher};
+}
+function seed(f){
+ f.sqlite.exec("INSERT INTO auto_ads(id,provider,product_hash,title,source_url,price_cents,reference_cents,groups_json,payload,created_at,expires_at) VALUES('a1','lomadee','h1','Panela','https://x.test/p',5000,9000,'[\"casa-utilidades\"]','Panela\nhttps://lmdee.link/deep/c?url=x','2026-12-18T13:50:00Z','2026-12-18T15:50:00Z'),('a2','lomadee','h2','Boneca','https://x.test/b',5000,9000,'[\"mundo-infantil\"]','Boneca\nhttps://lmdee.link/x','2026-12-18T13:50:00Z','2026-12-18T15:50:00Z'),('a3','lomadee','h3','Velho','https://x.test/v',5000,9000,'[\"casa-utilidades\"]','Velho','2026-12-18T12:00:00Z','2026-12-18T14:05:00Z')");
+ f.sqlite.exec("INSERT INTO telegram_chats(chat_id,title,type,community_slug,enabled,seen_at,updated_at) VALUES('-10012345','Casa TG','supergroup','casa-utilidades',1,'x','x'),('-10067890','Infantil TG','supergroup','mundo-infantil',0,'x','x')");
+}
+test('token e ids validados sem expor segredo',()=>{assert.equal(telegramToken({TELEGRAM_BOT_TOKEN:TOKEN}),TOKEN);assert.equal(telegramToken({TELEGRAM_BOT_TOKEN:'abc'}),null);assert.equal(validChatId('-1001234567890'),'-1001234567890');assert.equal(validChatId('@meucanal'),'@meucanal');assert.equal(validChatId('1;DROP'),null);});
+test('envia cada anúncio vigente uma vez por destino ativo e não repete renovação',async()=>{
+ const f=fixture();seed(f);const t=fakeTelegram();
+ const r=await telegramDispatch(f.env,now,t.fetcher,async()=>{});
+ assert.deepEqual(r,{state:'done',sent:1,failed:0,retry:0});
+ assert.equal(t.calls.length,1);assert.equal(t.calls[0].body.chat_id,'-10012345');assert.match(t.calls[0].body.text,/Panela/);
+ // Renewal: same product hash, new row.
+ f.sqlite.exec("DELETE FROM auto_ads WHERE id='a1';INSERT INTO auto_ads(id,provider,product_hash,title,source_url,price_cents,reference_cents,groups_json,payload,created_at,expires_at) VALUES('a1b','lomadee','h1','Panela','https://x.test/p',4900,9000,'[\"casa-utilidades\"]','Panela nova','2026-12-18T14:00:00Z','2026-12-18T16:00:00Z')");
+ const again=await telegramDispatch(f.env,new Date('2026-12-18T14:15:00Z'),t.fetcher,async()=>{});
+ assert.equal(again.sent,0);assert.equal(t.calls.length,1);
+ assert.equal(f.sqlite.prepare("SELECT state FROM telegram_sends").get().state,'sent');
+});
+test('desativado fora de produção, sem token ou em horário de silêncio',async()=>{
+ const f=fixture();seed(f);const t=fakeTelegram();
+ assert.equal((await telegramDispatch({...f.env,APP_ENV:'dev'},now,t.fetcher)).state,'disabled');
+ assert.equal((await telegramDispatch({...f.env,TELEGRAM_BOT_TOKEN:''},now,t.fetcher)).state,'disabled');
+ assert.equal((await telegramDispatch({...f.env,TELEGRAM_ENABLED:'false'},now,t.fetcher)).state,'disabled');
+ assert.equal((await telegramDispatch(f.env,new Date('2026-12-18T03:00:00Z'),t.fetcher)).state,'quiet_hours');
+ assert.equal(t.calls.length,0);
+});
+test('429 libera nova tentativa; outros erros não repetem',async()=>{
+ const f=fixture();seed(f);
+ let t=fakeTelegram(()=>({ok:false,error_code:429,description:'Too Many Requests',parameters:{retry_after:5}}));
+ assert.equal((await telegramDispatch(f.env,now,t.fetcher,async()=>{})).retry,1);
+ assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM telegram_sends').get().n,0);
+ t=fakeTelegram(()=>({ok:false,error_code:403,description:'bot is not a member'}));
+ assert.equal((await telegramDispatch(f.env,now,t.fetcher,async()=>{})).failed,1);
+ const row=f.sqlite.prepare('SELECT state,error FROM telegram_sends').get();assert.equal(row.state,'failed');assert.doesNotMatch(row.error,/AAAA/);
+ t=fakeTelegram();assert.equal((await telegramDispatch(f.env,now,t.fetcher,async()=>{})).sent,0);
+});
+test('detecção registra grupos do bot e mapeamento ativa destino',async()=>{
+ const f=fixture();
+ const t=fakeTelegram(method=>method==='getUpdates'?{ok:true,result:[{update_id:7,my_chat_member:{chat:{id:-1001234567,title:'Ofertas Casa',type:'supergroup'}}},{update_id:8,message:{chat:{id:55,type:'private'}}}]}:method==='getMe'?{ok:true,result:{id:42}}:{ok:true,result:{status:'administrator'}});
+ assert.equal(await detectTelegramChats(f.env,t.fetcher,now),1);
+ const c=f.sqlite.prepare('SELECT * FROM telegram_chats').get();assert.equal(c.chat_id,'-1001234567');assert.equal(c.bot_status,'administrator');assert.equal(c.enabled,0);
+ assert.ok(t.calls.some(c=>c.method==='getUpdates'&&c.body.offset===9));
+ assert.equal(await saveTelegramChat(f.env.DB,new URLSearchParams({chat_id:'-1001234567',community:'casa-utilidades',enabled:'on'}),['casa-utilidades']),true);
+ assert.equal(f.sqlite.prepare('SELECT enabled FROM telegram_chats').get().enabled,1);
+ await assert.rejects(saveTelegramChat(f.env.DB,new URLSearchParams({chat_id:'-1001234567',community:'outra'}),['casa-utilidades']));
+ const html=telegramPage(await telegramData(f.env));assert.match(html,/Ofertas Casa/);assert.doesNotMatch(html,new RegExp(TOKEN));
+});

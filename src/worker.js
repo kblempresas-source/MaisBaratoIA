@@ -31,6 +31,7 @@ import {importCommissionReport} from './reports.js';
 import {commercialRanking,saveCommissionTerms} from './priority.js';
 import {magaluFeedUrl} from './magalu-auto.js';
 import {autoAdCycle,autoAdRows,autoAdPanel} from './auto-ad-store.js';
+import {telegramData,telegramPage,telegramDispatch,detectTelegramChats,addTelegramChat,saveTelegramChat,removeTelegramChat,testTelegramChat} from './telegram.js';
 import {dailyDeskGroups,dailyDeskPage,prepareDailyDrafts,lookupDailyLomadee} from './daily-desk.js';
 import {dailyCoverage} from './daily-coverage.js';
 import {priorityPage} from './priority-view.js';
@@ -102,6 +103,7 @@ async function admin(req,env,ctx,url){
   if(!allowed)return error('Permissão insuficiente.',403);
  }
  if(req.method==='GET'&&p==='/admin/daily-desk'){const g=await dailyDeskGroups(db);return html(dailyDeskPage(g,[],[],autoAdPanel(await autoAdRows(db),g,env.APP_ENV==='production'&&env.AUTO_HUNT_ENABLED==='true',Boolean(magaluFeedUrl(env))||(env.MAGALU_RESEARCH_ENABLED==='true'||env.MAGALU_RESEARCH_ENABLED===true))),200,{'x-robots-tag':'noindex, nofollow','cache-control':'no-store'});}
+ if(req.method==='GET'&&p==='/admin/telegram')return html(telegramPage(await telegramData(env),url.searchParams.get('msg')||''),200,{'x-robots-tag':'noindex, nofollow','cache-control':'no-store'});
  if(req.method==='GET'&&p==='/admin/priority'){const rows=await commercialRanking(db);return html(priorityPage(rows,await dailyCoverage(db,rows)),200,{'x-robots-tag':'noindex, nofollow'});}
  if(req.method==='GET'&&p==='/admin/setup')return html(setupPage(await setupData(env),url.origin),200,{'x-robots-tag':'noindex, nofollow'});
  if(req.method==='GET'&&p==='/admin/pipeline')return html(pipelinePage(await pipelineData(env)),200,{'x-robots-tag':'noindex, nofollow'});
@@ -125,6 +127,16 @@ async function admin(req,env,ctx,url){
  let f;try{f=await form(req);}catch{return error('Solicitação inválida.',400);}
  if(p==='/admin/setup/site'){try{return await saveSiteSettings(env,f,actor)?redirect('/admin/setup'):error('Configuração alterada. Reabra o painel.',409);}catch(e){return error(/inválid|Configure/.test(e.message)?e.message:'Não foi possível salvar configuração.',400);}}
  if(p==='/admin/daily-desk'){try{const groups=await dailyDeskGroups(db);if(f.get('mode')==='auto'){const result=await autoAdCycle(env,new Date(),(...args)=>globalThis.fetch(...args),undefined,false,true);const response=redirect('/admin/daily-desk');response.headers.set('x-mb-auto-summary',JSON.stringify(result));return response;}if(f.get('mode')==='search'){if(f.get('attested')!=='on')throw Error('Confirme consulta autorizada');return html(dailyDeskPage(groups,[],await lookupDailyLomadee(env,f.get('query'))),200,{'cache-control':'no-store','x-robots-tag':'noindex, nofollow'});}if(f.get('mode')!=='draft')throw Error('Modo inválido');return html(dailyDeskPage(groups,prepareDailyDrafts(f,groups)),200,{'cache-control':'no-store','x-robots-tag':'noindex, nofollow'});}catch(e){return error(/inválid|Confirme|Promoção|Cupom|duplicado|colunas|ofertas|indisponível|confirmadas/.test(e.message)?e.message:'Não foi possível preparar ofertas.',400);}}
+ if(p==='/admin/telegram'){try{const action=f.get('action'),fx=(...a)=>globalThis.fetch(...a);let msg='Salvo.';
+  if(action==='detect')msg='Grupos e canais detectados: '+await detectTelegramChats(env,fx);
+  else if(action==='add'){await addTelegramChat(env,f.get('chat_id'),fx);msg='Destino adicionado.';}
+  else if(action==='save'){if(!await saveTelegramChat(db,f,(await all(db,'SELECT slug FROM communities')).map(x=>x.slug)))throw Error('Destino inválido');await audit(db,actor,'telegram.save',String(f.get('chat_id'))).run();}
+  else if(action==='remove'){await removeTelegramChat(db,f.get('chat_id'));msg='Destino removido.';}
+  else if(action==='test'){await testTelegramChat(env,f.get('chat_id'),fx);msg='Mensagem de teste enviada.';}
+  else if(action==='send'){const r=await telegramDispatch(env,new Date(),fx);msg='Envio: '+r.state+(r.state==='done'?' · enviados '+r.sent+' · falhas '+r.failed+(r.retry?' · limite do Telegram, nova tentativa no próximo ciclo':''):'');}
+  else throw Error('Ação inválida');
+  return redirect('/admin/telegram?msg='+encodeURIComponent(msg));
+ }catch(e){return error(/inválid|Telegram|Destino|Ação/.test(e.message)?e.message:'Não foi possível concluir a ação do Telegram.',400);}}
  if(p==='/admin/priority'){try{return await saveCommissionTerms(db,f,actor)?redirect('/admin/priority'):error('Registro alterado.',409);}catch(e){return error(/inválid|Confirme|limite/.test(e.message)?e.message:'Não foi possível registrar condições.',400);}}
  if(p==='/admin/pipeline'){try{const summary=await pipelineCycle(env,actor);return html(pipelinePage(await pipelineData(env),summary));}catch{return error('Ciclo simulado indisponível.',403);}}
  if(p.startsWith('/admin/assisted/')){try{const action=p.slice('/admin/assisted/'.length);if(action==='enqueue'){const id=await enqueueAssisted(env,f,actor);return id?redirect('/admin/assisted'):error('Tarefa duplicada ou limite atingido.',409);}const result=await assistedAction(env,action,f,actor);if(!result)return error('Tarefa indisponível.',409);return action==='handoff'?html(assistedPage(await assistedRows(env),env,result)):redirect('/admin/assisted');}catch(e){return error(/Confirme|inválid|desativada|desatualizada|expirada|indisponível/.test(e.message)?e.message:'Não foi possível preparar entrega.',400);}}
@@ -210,7 +222,7 @@ async function admin(req,env,ctx,url){
  return redirect('/admin?saved=1');
 }
 export default {
- async scheduled(controller,env,ctx){ctx.waitUntil((async()=>{const resolved=await resolveLomadeeRegistry(env),now=new Date(controller.scheduledTime);const researchOnly=now.getUTCMinutes()!==0||now.getUTCHours()%2!==0;await autoAdCycle(resolved,now,(...args)=>globalThis.fetch(...args),undefined,researchOnly);if(!researchOnly)await scheduledCycle(resolved,now);})());},
+ async scheduled(controller,env,ctx){ctx.waitUntil((async()=>{const resolved=await resolveLomadeeRegistry(env),now=new Date(controller.scheduledTime);const researchOnly=now.getUTCMinutes()!==0||now.getUTCHours()%2!==0;await autoAdCycle(resolved,now,(...args)=>globalThis.fetch(...args),undefined,researchOnly);await telegramDispatch(resolved,now,(...args)=>globalThis.fetch(...args)).catch(()=>{});if(!researchOnly)await scheduledCycle(resolved,now);})());},
  async fetch(req,env,ctx){
   const url=new URL(req.url),p=url.pathname;
   try{
