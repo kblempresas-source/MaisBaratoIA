@@ -25,6 +25,12 @@ A [Bot API](https://core.telegram.org/bots/api) é oficial e gratuita. Um bot qu
 7. Em `/admin/telegram`: clicar **Detectar grupos e canais do bot** (o Telegram guarda essa informação por 24h; se algum não aparecer, envie uma mensagem no grupo ou adicione por `@canal`/id). Para cada destino, escolher a comunidade, marcar **Enviar anúncios automaticamente** e salvar. Usar **Enviar mensagem de teste** para conferir.
 8. A partir daí, o envio é automático. **Enviar anúncios pendentes agora** força um envio imediato.
 
+## Landing e painel
+- Migração `0032_community_telegram.sql`: coluna `communities.telegram_url` (convite público `https://t.me/+código` ou `https://t.me/canal`).
+- Painel: campo **Convite Telegram** no formulário de cada comunidade; em `/admin/telegram`, o botão **Usar este grupo como botão Telegram da landing** gera o convite pelo bot (`exportChatInviteLink`; o bot precisa da permissão de convidar usuários) e grava na comunidade. A página lista as comunidades ativas com e sem convite.
+- Landing: comunidade ativa com convite mostra **Entrar no WhatsApp** e **Entrar no Telegram** (botão azul); sem convite, continua só o WhatsApp. O convite não aparece no HTML: o clique passa por `POST /entrar/<slug>` com `channel=telegram`, é medido como `community_click` com comunidade `<slug>@telegram` e redireciona para o t.me.
+- A comunidade continua precisando do WhatsApp verificado para ficar ativa; grupo só no Telegram ainda não é suportado.
+
 ## Limites
 - O Telegram recebe apenas anúncios das comunidades elegíveis do garimpo (ativas, com convite e administração confirmados). Mapear um grupo do Telegram para uma comunidade inativa não gera envios.
 - Não há imagem do produto ainda: a mensagem é o mesmo texto do painel, com prévia do link gerada pelo próprio Telegram.

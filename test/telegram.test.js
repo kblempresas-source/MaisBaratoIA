@@ -66,3 +66,10 @@ test('detecção registra grupos do bot e mapeamento ativa destino',async()=>{
  await assert.rejects(saveTelegramChat(f.env.DB,new URLSearchParams({chat_id:'-1001234567',community:'outra'}),['casa-utilidades']));
  const html=telegramPage(await telegramData(f.env));assert.match(html,/Ofertas Casa/);assert.doesNotMatch(html,new RegExp(TOKEN));
 });
+test('convite do grupo mapeado vira botão da landing',async()=>{
+ const f=fixture();f.sqlite.exec("INSERT INTO telegram_chats(chat_id,title,type,community_slug,enabled,seen_at,updated_at) VALUES('-10012345','Casa TG','supergroup','casa-utilidades',1,'x','x')");
+ const {telegramInvite}=await import('../src/telegram.js');
+ const t=fakeTelegram(m=>m==='getChat'?{ok:true,result:{id:-10012345,type:'supergroup'}}:{ok:true,result:'https://t.me/+AbCdEfGhIjK123'});
+ assert.equal(await telegramInvite(f.env,'-10012345',t.fetcher),'https://t.me/+AbCdEfGhIjK123');
+ assert.equal(f.sqlite.prepare("SELECT telegram_url FROM communities WHERE slug='casa-utilidades'").get().telegram_url,'https://t.me/+AbCdEfGhIjK123');
+});

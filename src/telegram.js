@@ -1,6 +1,6 @@
 // Telegram: distribuição automática dos mesmos anúncios de auto_ads pela Bot API oficial.
 // O bot precisa ser administrador do grupo ou canal. Token só em secret (TELEGRAM_BOT_TOKEN), nunca no D1 ou no Git.
-import {localParts,escapeHtml as e} from './domain.js';
+import {localParts,telegramUrl,escapeHtml as e} from './domain.js';
 import {page} from './views.js';
 const API='https://api.telegram.org';
 const all=async(db,s,...p)=>(await db.prepare(s).bind(...p).all()).results;
@@ -53,6 +53,17 @@ export async function saveTelegramChat(db,f,slugs,now=new Date()){
  return r.meta.changes===1;
 }
 export async function removeTelegramChat(db,raw){const id=validChatId(raw);if(!id)return false;return (await run(db,'DELETE FROM telegram_chats WHERE chat_id=?',id)).meta.changes===1;}
+// Fills the community's public Telegram invite (landing button) from a mapped chat. Bot needs "invite users" permission for private groups.
+export async function telegramInvite(env,raw,fetcher=fetch){
+ const id=validChatId(raw);if(!id)throw Error('Identificador de chat inválido');
+ const row=await env.DB.prepare('SELECT community_slug FROM telegram_chats WHERE chat_id=?').bind(id).first();
+ if(!row?.community_slug)throw Error('Destino inválido: escolha a comunidade antes');
+ const chat=await callTelegram(env,'getChat',{chat_id:id},fetcher);
+ const link=telegramUrl(chat.username?'https://t.me/'+chat.username:await callTelegram(env,'exportChatInviteLink',{chat_id:id},fetcher));
+ if(!link)throw Error('Telegram não devolveu um convite válido');
+ await run(env.DB,'UPDATE communities SET telegram_url=? WHERE slug=?',link,row.community_slug);
+ return link;
+}
 export async function testTelegramChat(env,raw,fetcher=fetch){
  const id=validChatId(raw);if(!id)throw Error('Identificador de chat inválido');
  await callTelegram(env,'sendMessage',{chat_id:id,text:'MaisBarato IA: teste de conexão do bot. Os anúncios automáticos chegarão aqui quando este destino estiver ativo.'},fetcher);
@@ -92,7 +103,7 @@ export async function telegramDispatch(env,now=new Date(),fetcher=fetch,pause=sl
 }
 export async function telegramData(env){
  const db=env.DB;
- const [chats,communities,sends]=await Promise.all([all(db,'SELECT * FROM telegram_chats ORDER BY title,chat_id'),all(db,"SELECT slug,name,status FROM communities ORDER BY sort_order,slug"),all(db,'SELECT s.day,s.chat_id,s.state,s.error,s.created_at,a.title FROM telegram_sends s LEFT JOIN auto_ads a ON a.product_hash=s.product_hash ORDER BY s.created_at DESC LIMIT 40')]);
+ const [chats,communities,sends]=await Promise.all([all(db,'SELECT * FROM telegram_chats ORDER BY title,chat_id'),all(db,"SELECT slug,name,status,telegram_url FROM communities ORDER BY sort_order,slug"),all(db,'SELECT s.day,s.chat_id,s.state,s.error,s.created_at,a.title FROM telegram_sends s LEFT JOIN auto_ads a ON a.product_hash=s.product_hash ORDER BY s.created_at DESC LIMIT 40')]);
  return {configured:Boolean(telegramToken(env)),active:env.APP_ENV==='production'&&env.TELEGRAM_ENABLED!=='false',chats,communities,sends};
 }
 export function telegramPage(d,message=''){
@@ -100,6 +111,7 @@ export function telegramPage(d,message=''){
  const rows=d.chats.map(c=>'<article class="card"><h3>'+e(c.title||c.chat_id)+'</h3><p>'+e(c.type)+' · id '+e(c.chat_id)+' · bot: '+e(c.bot_status||'?')+(c.bot_status&&c.bot_status!=='administrator'&&c.bot_status!=='creator'?' <strong>(torne o bot administrador)</strong>':'')+'</p>'
   +'<form method="post" action="/admin/telegram"><input type="hidden" name="action" value="save"><input type="hidden" name="chat_id" value="'+e(c.chat_id)+'"><label>Comunidade<select name="community">'+opts(c.community_slug)+'</select></label><label><input type="checkbox" name="enabled"'+(c.enabled?' checked':'')+'> Enviar anúncios automaticamente</label><button>Salvar</button></form>'
   +'<form method="post" action="/admin/telegram"><input type="hidden" name="action" value="test"><input type="hidden" name="chat_id" value="'+e(c.chat_id)+'"><button>Enviar mensagem de teste</button></form>'
+  +(c.community_slug?'<form method="post" action="/admin/telegram"><input type="hidden" name="action" value="invite"><input type="hidden" name="chat_id" value="'+e(c.chat_id)+'"><button>Usar este grupo como botão Telegram da landing</button></form>':'')
   +'<form method="post" action="/admin/telegram"><input type="hidden" name="action" value="remove"><input type="hidden" name="chat_id" value="'+e(c.chat_id)+'"><button>Remover destino</button></form></article>').join('');
  const sends=d.sends.map(s=>'<tr><td>'+e(s.created_at)+'</td><td>'+e(s.title||'(anúncio expirado)')+'</td><td>'+e(d.chats.find(c=>c.chat_id===s.chat_id)?.title||s.chat_id)+'</td><td>'+e(s.state)+(s.error?' · '+e(s.error):'')+'</td></tr>').join('');
  return page('Telegram — MaisBarato IA','<h1>Telegram</h1>'+(message?'<p class="notice">'+e(message)+'</p>':'')
@@ -108,5 +120,6 @@ export function telegramPage(d,message=''){
   +'<form method="post" action="/admin/telegram"><input type="hidden" name="action" value="add"><label>Adicionar por id ou @canal<input name="chat_id" placeholder="-1001234567890 ou @meucanal" maxlength="40"></label><button'+(d.configured?'':' disabled')+'>Adicionar</button></form>'
   +'<form method="post" action="/admin/telegram"><input type="hidden" name="action" value="send"><button'+(d.configured&&d.active?'':' disabled')+'>Enviar anúncios pendentes agora</button></form></section>'
   +'<section><h2>Destinos</h2>'+(rows||'<p>Nenhum grupo ou canal detectado. Adicione o bot como administrador e clique em Detectar.</p>')+'</section>'
+  +'<section class="card"><h2>Landing: botão Telegram por comunidade</h2><p>Comunidades ativas mostram o botão "Entrar no Telegram" quando têm convite. Preencha pelo botão acima ou no campo Convite Telegram da comunidade em <a href="/admin#comunidades">Comunidades</a>.</p><ul>'+d.communities.filter(c=>c.status==='active').map(c=>'<li>'+e(c.name)+': '+(c.telegram_url?'convite cadastrado ('+e(c.telegram_url)+')':'<strong>sem convite</strong>')+'</li>').join('')+'</ul></section>'
   +'<section class="card"><h2>Últimos envios</h2>'+(sends?'<table><thead><tr><th>Quando (UTC)</th><th>Anúncio</th><th>Destino</th><th>Estado</th></tr></thead><tbody>'+sends+'</tbody></table>':'<p>Nenhum envio registrado.</p>')+'</section>',{admin:true});
 }
