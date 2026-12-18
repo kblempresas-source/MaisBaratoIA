@@ -9,12 +9,13 @@ const hash=async text=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA
 export async function autoAdRows(db,now=new Date()){
  return all(db,'SELECT provider,title,price_cents,reference_cents,groups_json,payload,expires_at FROM auto_ads WHERE expires_at>? ORDER BY created_at DESC,title',now.toISOString());
 }
-export async function autoAdCycle(env,now=new Date(),fetcher=fetch,pause,researchOnly=false,retryEmpty=false){
+export async function autoAdCycle(env,now=new Date(),fetcher=fetch,pause,researchOnly=false,retryEmpty=false,manual=false){
  if(env.APP_ENV!=='production'||env.AUTO_HUNT_ENABLED!=='true'||(!env.LOMADEE_API_KEY&&!magaluFeedUrl(env)&&env.MAGALU_RESEARCH_ENABLED!=='true'&&env.MAGALU_RESEARCH_ENABLED!==true))return {state:'disabled',count:0};
  const db=env.DB,at=now.toISOString(),local=localParts(now),day=local.date;
  await db.batch([db.prepare('DELETE FROM auto_ads WHERE expires_at<=?').bind(at),db.prepare('DELETE FROM auto_ad_daily_keys WHERE day<?').bind(day),db.prepare('DELETE FROM magalu_auto_requests WHERE day<?').bind(day),db.prepare('DELETE FROM auto_ad_runs WHERE started_at<?').bind(new Date(now.getTime()-86400000).toISOString())]);
  // Ads only: no legacy history, automated posting or AI policy activation.
- const slot=researchOnly?'magalu:'+new Date(Math.floor(now.getTime()/900000)*900000).toISOString():new Date(Math.floor(now.getTime()/7200000)*7200000).toISOString();
+ // Manual "send now" (titular 18/12): its own one-minute slot, outside the 2h schedule; daily keys and group quotas still apply.
+ const slot=manual?'manual:'+new Date(Math.floor(now.getTime()/60000)*60000).toISOString():researchOnly?'magalu:'+new Date(Math.floor(now.getTime()/900000)*900000).toISOString():new Date(Math.floor(now.getTime()/7200000)*7200000).toISOString();
  const lock=await run(db,"INSERT OR IGNORE INTO auto_ad_runs(slot,started_at,state) VALUES(?,?,'running')",slot,at);
  if(lock.meta.changes!==1){
   // Manual retry of a completed empty cycle only; preserve daily product and link reservations.

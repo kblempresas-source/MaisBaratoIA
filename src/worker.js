@@ -134,7 +134,8 @@ async function admin(req,env,ctx,url){
   else if(action==='remove'){await removeTelegramChat(db,f.get('chat_id'));msg='Destino removido.';}
   else if(action==='invite'){await telegramInvite(env,f.get('chat_id'),fx);msg='Convite do Telegram salvo na comunidade; o botão aparece na landing.';}
   else if(action==='test'){await testTelegramChat(env,f.get('chat_id'),fx);msg='Mensagem de teste enviada.';}
-  else if(action==='send'){const r=await telegramDispatch(env,new Date(),fx);msg='Envio: '+r.state+(r.state==='done'?' · enviados '+r.sent+' · falhas '+r.failed+(r.retry?' · limite do Telegram, nova tentativa no próximo ciclo':''):'');}
+  else if(action==='run-now'){const cycle=await autoAdCycle(env,new Date(),fx,undefined,false,false,true);const r=await telegramDispatch(env,new Date(),fx,undefined,20,true);msg='Garimpo: '+cycle.state+' · novos anúncios '+(cycle.count||0)+(cycle.stats?.renewed?' · renovados '+cycle.stats.renewed:'')+(cycle.stats&&!cycle.stats.openSlots?' · limite diário dos grupos atingido':'')+' — Telegram: '+r.state+(r.state==='done'?' · enviados '+r.sent+' · falhas '+r.failed:'');}
+  else if(action==='send'){const r=await telegramDispatch(env,new Date(),fx,undefined,20,true);msg='Envio: '+r.state+(r.state==='done'?' · enviados '+r.sent+' · falhas '+r.failed+(r.retry?' · limite do Telegram, nova tentativa no próximo ciclo':''):'');}
   else throw Error('Ação inválida');
   return redirect('/admin/telegram?msg='+encodeURIComponent(msg));
  }catch(e){return error(/inválid|Telegram|Destino|Ação/.test(e.message)?e.message:'Não foi possível concluir a ação do Telegram.',400);}}
@@ -228,7 +229,7 @@ export default {
   const url=new URL(req.url),p=url.pathname;
   try{
    if(['/', '/robots.txt','/sitemap.xml','/privacidade'].includes(p)||p.startsWith('/entrar/'))env=await publicEnvironment(env);
-   if(p==='/health'&&req.method==='GET'){if(!await first(env.DB,'SELECT id FROM settings WHERE id=1'))return error('Banco indisponível.',503);return new Response(JSON.stringify({ok:true,version:'0.45.3',commercial:false,magaluResearch:env.MAGALU_RESEARCH_ENABLED==='true'||env.MAGALU_RESEARCH_ENABLED===true}),{headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});}
+   if(p==='/health'&&req.method==='GET'){if(!await first(env.DB,'SELECT id FROM settings WHERE id=1'))return error('Banco indisponível.',503);return new Response(JSON.stringify({ok:true,version:'0.45.4',commercial:false,magaluResearch:env.MAGALU_RESEARCH_ENABLED==='true'||env.MAGALU_RESEARCH_ENABLED===true}),{headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});}
    if(p==='/robots.txt'&&req.method==='GET')return new Response(launchReady(env)?'User-agent: *\nDisallow: /admin\nDisallow: /api/\nDisallow: /entrar/\nSitemap: '+canonicalOrigin(env.PUBLIC_ORIGIN)+'/sitemap.xml\n':'User-agent: *\nDisallow: /\n',{headers:{'content-type':'text/plain; charset=utf-8'}});
    if(p==='/sitemap.xml'&&req.method==='GET')return launchReady(env)?new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>'+e(canonicalOrigin(env.PUBLIC_ORIGIN))+'/</loc></url></urlset>',{headers:{'content-type':'application/xml; charset=utf-8'}}):error('Não publicado.',404);
    if(p==='/favicon.svg'&&req.method==='GET')return new Response('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#12683a"/><path d="M14 43V21h7l11 13 11-13h7v22h-8V32l-10 11-10-11v11z" fill="#fff"/></svg>',{headers:{'content-type':'image/svg+xml','cache-control':'public,max-age=86400','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'"}});

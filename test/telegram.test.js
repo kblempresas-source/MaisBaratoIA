@@ -85,3 +85,9 @@ test('mensagem limpa com preço, desconto e botão; variações da mesma famíli
  const t=fakeTelegram();assert.equal((await telegramDispatch(f.env,now,t.fetcher,async()=>{})).sent,1);
  assert.equal((await telegramDispatch(f.env,now,t.fetcher,async()=>{})).sent,0);
 });
+test('envio manual forçado ignora o horário de silêncio',async()=>{
+ const f=fixture();seed(f);f.sqlite.exec("UPDATE communities SET status='active',invite_verified=1,admins_confirmed=1,invite_url='https://chat.whatsapp.com/abcdefghijk123' WHERE slug='casa-utilidades'");
+ const t=fakeTelegram(),night=new Date('2026-12-18T03:00:00Z');
+ assert.equal((await telegramDispatch(f.env,night,t.fetcher,async()=>{})).state,'quiet_hours');
+ const r=await telegramDispatch(f.env,new Date('2026-12-18T13:00:00Z'),t.fetcher,async()=>{},20,true);assert.equal(r.sent,1);
+});
