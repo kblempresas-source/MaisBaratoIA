@@ -13,7 +13,7 @@
 **Magalu pausada pelo titular em 18/12 às 10h24 MS:** o motor e o piso de 15%/R$10 ficam como estão. Não investigar nem acionar até o titular retomar.
 **Pendente:** primeiro anúncio Magalu real (pausado); cobertura dos grupos Automotivo, Moda, Esporte, Pet, Premium e Imperdíveis.
 
-**Resultados (18/12, 0.47.0):** painel `/admin/results` com envios e cliques por grupo, fornecedor, anúncio, canal e dia, mais visitas e entradas pela landing. O botão "Ver oferta" do Telegram passa por `/o/<código>` (302 para o mesmo link de afiliado) e conta cliques agregados em `ad_stats_daily` (migração 0034, `src/results.js`). Detalhes e limites em [RESULTADOS.md](RESULTADOS.md). Mensagens anteriores à 0.47.0 não têm clique medido.
+**Resultados (18/12, 0.47.0):** painel `/admin/results` com envios e cliques por grupo, fornecedor, anúncio, canal e dia, mais visitas e entradas pela landing. O botão "Ver oferta" do Telegram passa por `/o/<código>` (302 para o mesmo link de afiliado) e conta cliques agregados em `ad_stats_daily` (migração 0035, `src/results.js`). Detalhes e limites em [RESULTADOS.md](RESULTADOS.md). Mensagens anteriores à 0.47.0 não têm clique medido.
 
 **Telegram (18/12, decisão do titular, D20):** envio automático dos mesmos anúncios de `auto_ads` para grupos/canais próprios do Telegram pela Bot API oficial; painel `/admin/telegram`, migração 0031, `src/telegram.js`, guia [TELEGRAM.md](TELEGRAM.md). Ativa só com o secret `TELEGRAM_BOT_TOKEN` e destinos marcados. WhatsApp continua sem envio automático.
 
