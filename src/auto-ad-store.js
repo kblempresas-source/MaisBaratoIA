@@ -30,7 +30,7 @@ export async function autoAdCycle(env,now=new Date(),fetcher=fetch,pause,researc
   const groups=(await all(db,"SELECT * FROM communities WHERE status='active'")).filter(publicEligible);
   const prior=await all(db,'SELECT product_hash,groups_json FROM auto_ad_daily_keys WHERE day=?',day);
   const existing=await all(db,'SELECT source_url,expires_at FROM auto_ads WHERE expires_at>?',at);
-  const remaining=Object.fromEntries(groups.map(g=>[g.slug,Math.min(3,g.daily_limit)]));
+  const remaining=Object.fromEntries(groups.map(g=>[g.slug,Math.min(5,g.daily_limit)]));
   // The owner's manual button is not bound by the daily quota: each press adds at most ONE new product per group.
   // Products already announced today are still never repeated as new; they are only renewed.
   if(manual)for(const slug of Object.keys(remaining))remaining[slug]=1;
