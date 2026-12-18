@@ -11,7 +11,7 @@ import {devicePage} from './device-view.js';
 import {providerCapabilities,requireHistoryPolicy,importBatch,runLomadee,saveAffiliateLink,verifyEquivalence,compareEquivalent} from './providers.js';
 import {requireLomadeeOrganization} from './lomadee-scope.js';
 import {generateDraft} from './ai.js';
-import {aiCategoryEnabled} from './category-ai.js';
+import {aiCategoryEnabled,aiSegment,categoryModel} from './category-ai.js';
 import {providerPage} from './provider-view.js';
 import {assistedOffer,hybridData,resolveLomadeeRegistry} from './hybrid-integrations.js';
 import {saveExternalCheck} from './external-research.js';
@@ -108,6 +108,8 @@ async function admin(req,env,ctx,url){
   if(!allowed)return error('Permissão insuficiente.',403);
  }
  if(req.method==='GET'&&p==='/admin/daily-desk'){const g=await dailyDeskGroups(db);return html(dailyDeskPage(g,[],[],(url.searchParams.get('msg')?'<p class="notice">'+e(url.searchParams.get('msg'))+'</p>':'')+sendNowForm+autoAdPanel(await autoAdRows(db),g,env.APP_ENV==='production'&&env.AUTO_HUNT_ENABLED==='true',Boolean(magaluFeedUrl(env))||(env.MAGALU_RESEARCH_ENABLED==='true'||env.MAGALU_RESEARCH_ENABLED===true),{shopee:Boolean(shopeeConfig(env)),aliexpress:Boolean(aliexpressConfig(env))})),200,{'x-robots-tag':'noindex, nofollow','cache-control':'no-store'});}
+ // Conferência da IA de categoria: título de teste -> segmento (somente leitura, sem envio).
+ if(req.method==='GET'&&p==='/admin/category-ai-check'){const t=String(url.searchParams.get('t')||'').slice(0,180),h=String(url.searchParams.get('h')||'').slice(0,120);return new Response(JSON.stringify({enabled:aiCategoryEnabled(env),model:categoryModel(env),title:t,segment:t?await aiSegment(env,t,h):null}),{headers:{'content-type':'application/json','cache-control':'no-store','x-robots-tag':'noindex'}});}
  if(req.method==='GET'&&p==='/admin/results'){const d=Number(url.searchParams.get('d'));return html(resultsPage(await resultsData(env,[1,7,30].includes(d)?d:7)),200,{'x-robots-tag':'noindex, nofollow','cache-control':'no-store'});}
  if(req.method==='GET'&&p==='/admin/telegram')return html(telegramPage(await telegramData(env),url.searchParams.get('msg')||''),200,{'x-robots-tag':'noindex, nofollow','cache-control':'no-store'});
  if(req.method==='GET'&&p==='/admin/priority'){const rows=await commercialRanking(db);return html(priorityPage(rows,await dailyCoverage(db,rows)),200,{'x-robots-tag':'noindex, nofollow'});}
