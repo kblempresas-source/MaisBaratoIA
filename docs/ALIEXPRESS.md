@@ -1,5 +1,7 @@
 # AliExpress como fornecedor de anúncios (0.46.0)
 
+> **Em pausa (18/12/2026, 16h30):** o titular parou o cadastro porque o perfil de desenvolvedor no Open Platform não ficou como Affiliates (ver Ativação). O código continua publicado e desligado, porque não há secrets. Para retomar, siga a Ativação com uma conta nova.
+
 Decisão do titular (18/12/2026): enquanto a Shopee não libera API, o AliExpress entra como fornecedor automático de anúncios.
 
 ## Regra obrigatória: só produtos do Brasil
