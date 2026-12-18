@@ -11,7 +11,7 @@ async function q(sql){const r=await fetch(root+'/query',{method:'POST',headers:{
 const log=(k,v)=>console.log(k+' '+JSON.stringify(v));
 const day=localParts(now).date;
 log('AGORA',{now:now.toISOString(),day});
-log('CICLOS',await q('SELECT slot,started_at,state,count FROM auto_ad_runs ORDER BY started_at DESC LIMIT 12'));
+log('CICLOS',await q('SELECT slot,started_at,state,count,stats FROM auto_ad_runs ORDER BY started_at DESC LIMIT 12'));
 log('CICLOS_COM_ANUNCIO',await q('SELECT slot,started_at,state,count FROM auto_ad_runs WHERE count>0 ORDER BY started_at'));
 log('CHAVES_GRUPOS',await q('SELECT day,groups_json,COUNT(*) n FROM auto_ad_daily_keys GROUP BY day,groups_json'));
 log('ANUNCIOS',await q('SELECT provider,title,price_cents,reference_cents,groups_json,created_at,expires_at FROM auto_ads ORDER BY created_at DESC LIMIT 20'));
