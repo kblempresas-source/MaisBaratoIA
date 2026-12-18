@@ -2,6 +2,12 @@
 
 Decisão do titular (18/12/2026): enquanto a Shopee não libera API, o AliExpress entra como fornecedor automático de anúncios.
 
+## Regra obrigatória: só produtos do Brasil
+Decisão do titular (18/12/2026): no AliExpress publicamos **somente produtos enviados do Brasil** (armazém local, selo "Do Brasil" / "Produtos Locais" no Portals). **Nunca importação.**
+- O código descarta todo produto sem sinal explícito de origem Brasil na resposta da API (`shipsFromBrazil` em `src/aliexpress.js`, campos `ship_from_country` e equivalentes). Sem esse sinal, nada é publicado.
+- A API pública de afiliados não documenta filtro de origem. Ao ligar as chaves, conferir no RESUMO do ciclo `stats.aliexpress.fields` (nomes dos campos que a API devolve) e `stats.aliexpress.notFromBrazil`. Se não houver campo de origem, a AliExpress segue sem publicar até achar uma fonte oficial com essa informação (ex.: promoção de produtos locais ou exportação "Vindo de: Brasil" do Portals).
+- Não afrouxar esta regra sem nova decisão do titular.
+
 ## Como funciona
 - `src/aliexpress.js` chama a API oficial de afiliados (`aliexpress.affiliate.hotproduct.query`, gateway `https://api-sg.aliexpress.com/sync`, assinatura HMAC-SHA256) com `target_currency=BRL`, `target_language=PT`, `ship_to_country=BR` e o nosso `tracking_id`.
 - A cada ciclo do garimpo (2h) faz 2 buscas em português, em rodízio por família de grupos (cozinha, casa, ferramentas, carro, pet, fitness, infantil, gamer, fones, beleza, relógio, bolsa).

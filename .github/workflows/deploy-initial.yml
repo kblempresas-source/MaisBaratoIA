@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Testes essenciais (0.48.3 — cron a partir das 07h MS para a pesquisa Magalu)
+      - name: Testes essenciais (0.48.4 — AliExpress somente produtos enviados do Brasil)
         run: npm run check && npm test
       - name: Validar runtime local antes da migração remota
         env:

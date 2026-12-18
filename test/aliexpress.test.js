@@ -13,7 +13,7 @@ function fixture(){
  return {sqlite,env:{DB,APP_ENV:'production',AUTO_HUNT_ENABLED:'true',ALIEXPRESS_APP_KEY:'500123',ALIEXPRESS_APP_SECRET:'fixture-secret',ALIEXPRESS_TRACKING_ID:'maisbarato'}};
 }
 const now=new Date('2026-12-18T14:00:00Z');
-const item=(over={})=>({product_id:1005001234567,product_title:'Kit 3 Panelas Antiaderente Cozinha',target_sale_price:'59.90',target_sale_price_currency:'BRL',target_original_price:'119.80',target_original_price_currency:'BRL',promotion_link:'https://s.click.aliexpress.com/e/_fixture',product_detail_url:'https://www.aliexpress.com/item/1005001234567.html',lastest_volume:500,evaluate_rate:'96.5%',first_level_category_name:'Home & Garden',second_level_category_name:'Kitchen',...over});
+const item=(over={})=>({product_id:1005001234567,product_title:'Kit 3 Panelas Antiaderente Cozinha',target_sale_price:'59.90',target_sale_price_currency:'BRL',target_original_price:'119.80',target_original_price_currency:'BRL',promotion_link:'https://s.click.aliexpress.com/e/_fixture',product_detail_url:'https://www.aliexpress.com/item/1005001234567.html',lastest_volume:500,evaluate_rate:'96.5%',first_level_category_name:'Home & Garden',second_level_category_name:'Kitchen',ship_from_country:'BR',...over});
 const body=products=>({aliexpress_affiliate_hotproduct_query_response:{resp_result:{resp_code:200,result:{products:{product:products}}}}});
 function activate(f,slugs){f.sqlite.prepare(`UPDATE communities SET status='active',invite_verified=1,admins_confirmed=1,invite_url='https://chat.whatsapp.com/fixture-only-1234',min_score=75 WHERE slug IN (${slugs.map(()=>'?').join(',')})`).run(...slugs);return f.sqlite.prepare("SELECT * FROM communities WHERE status='active'").all();}
 
@@ -70,4 +70,9 @@ test('AliExpress: grupos principais com filtro lomadee,magalu,shopee passam a re
  const groups=f.sqlite.prepare("SELECT * FROM communities WHERE status='active'").all();
  const r=await huntAliexpress({env:f.env,groups,remaining:{'casa-utilidades':1},now,fetcher:async()=>Response.json(body([item()]))});
  assert.deepEqual(r.ads[0]?.groups,['casa-utilidades']);
+});
+test('AliExpress: só produtos enviados do Brasil, nunca importação (regra do titular)',()=>{
+ const one=over=>aliexpressCandidates(body([item(over)]),now).length;
+ assert.equal(one({}),1);assert.equal(one({ship_from_country:'Brasil'}),1);
+ assert.equal(one({ship_from_country:'CN'}),0);assert.equal(one({ship_from_country:undefined}),0);assert.equal(one({ship_from_country:''}),0);
 });

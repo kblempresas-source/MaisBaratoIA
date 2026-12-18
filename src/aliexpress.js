@@ -7,6 +7,11 @@ export const API='https://api-sg.aliexpress.com/sync';
 export const ALI_MIN_PCT=0.20,ALI_MIN_CENTS=1000,ALI_MAX_PCT=0.85;
 // Rotating Portuguese searches, one family of groups each, so every segment gets a turn during the day.
 export const searches=['utilidades cozinha','organizador casa','ferramentas','acessorios carro','pet cachorro gato','fitness academia','brinquedo infantil','gamer mouse teclado','fone bluetooth','maquiagem beleza','relogio masculino','bolsa feminina'];
+// Titular 18/12/2026 (regra obrigatória): só produtos enviados do Brasil (armazém local, selo "Do Brasil"),
+// nunca importação. Fail closed: sem um sinal explícito de origem Brasil na resposta da API, o produto é descartado.
+const brazil=v=>typeof v==='string'&&/^(?:br|bra|brazil|brasil)$/i.test(v.trim());
+export const shipFromFields=['ship_from_country','ship_from','ship_from_country_code','warehouse_country','send_goods_country_code','product_ship_from'];
+export function shipsFromBrazil(x){return shipFromFields.some(k=>brazil(x?.[k]));}
 const linkHosts=['s.click.aliexpress.com','a.aliexpress.com','click.aliexpress.com'];
 const productHosts=['www.aliexpress.com','aliexpress.com','pt.aliexpress.com','www.aliexpress.us','m.aliexpress.com'];
 const safeText=(v,max)=>typeof v==='string'&&v.trim().length>=3&&v.length<=max&&!/[\r\n]|https?:\/\/|www\./i.test(v)?v.trim().replace(/\s+/g,' '):null;
@@ -51,6 +56,7 @@ export function aliexpressCandidates(body,now=new Date()){
   if((x.target_sale_price_currency&&x.target_sale_price_currency!=='BRL')||(x.target_original_price_currency&&x.target_original_price_currency!=='BRL'))continue;
   const price=aliCents(x.target_sale_price),reference=aliCents(x.target_original_price),title=safeText(x.product_title,180);
   const link=affiliateLink(x.promotion_link),url=productUrl(x.product_detail_url,id);
+  if(!shipsFromBrazil(x))continue;
   if(!price||!reference||!title||!link||!url||reference-price<ALI_MIN_CENTS)continue;
   const pct=(reference-price)/reference;if(pct<ALI_MIN_PCT||pct>ALI_MAX_PCT)continue;
   // Minimal social proof: a product with sales and good ratings, never an empty listing.
@@ -71,7 +77,10 @@ export async function huntAliexpress({env,groups,remaining={},now=new Date(),fet
   const keywords=searches[(slot*queries+i)%searches.length];
   try{
    const body=await call(fetcher,cfg,'aliexpress.affiliate.hotproduct.query',{keywords,page_no:'1',page_size:'50',sort:'LAST_VOLUME_DESC',target_currency:'BRL',target_language:'PT',ship_to_country:'BR',tracking_id:cfg.tracking,platform_product_type:'ALL'},now);
-   stats.queries++;const found=aliexpressCandidates(body,now);stats.examined+=resultOf(body).products.length;
+   stats.queries++;const found=aliexpressCandidates(body,now),list=resultOf(body).products;stats.examined+=list.length;
+   stats.notFromBrazil=(stats.notFromBrazil||0)+list.filter(x=>!shipsFromBrazil(x)).length;
+   // Field names only (no values) so production shows which origin field the API really returns.
+   if(!stats.fields&&list[0]&&typeof list[0]==='object')stats.fields=Object.keys(list[0]).filter(k=>/^[a-z0-9_]{1,40}$/.test(k)).sort().slice(0,60);
    for(const c of found)if(!seen.has(c.code)){seen.add(c.code);candidates.push(c);}
   }catch(e){stats.errors++;stats.lastError=/^(HTTP \d{3}|aliexpress_[\w.-]+)$/.test(e?.message||'')?e.message:e?.name==='TimeoutError'?'timeout':'other';}
  }
