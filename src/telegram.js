@@ -8,6 +8,8 @@ const all=async(db,s,...p)=>(await db.prepare(s).bind(...p).all()).results;
 const run=(db,s,...p)=>db.prepare(s).bind(...p).run();
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 export const QUIET={start:7*60,end:22*60};
+// Automatic pacing (titular 18/12): at most 5 per group per day, one per window, from morning to night (MS local time).
+export const SEND_SLOTS=[8*60,11*60,14*60,17*60,20*60];
 export function telegramToken(env){const t=String(env?.TELEGRAM_BOT_TOKEN||'').trim();return /^\d{5,15}:[A-Za-z0-9_-]{30,60}$/.test(t)?t:null;}
 export function validChatId(x){const s=String(x??'').trim();return /^-?\d{5,20}$/.test(s)||/^@[A-Za-z][A-Za-z0-9_]{4,31}$/.test(s)?s:null;}
 const short=x=>String(x??'').replace(/[\r\n\t]/g,' ').slice(0,120);
@@ -103,20 +105,24 @@ export async function telegramDispatch(env,now=new Date(),fetcher=fetch,pause=sl
  await purgeResults(db,now).catch(()=>{});
  const origin=await trackOrigin(env);
  // Only ads with at least 10 minutes of validity left: the price was re-checked recently.
- const ads=await all(db,'SELECT provider,product_hash,title,source_url,price_cents,reference_cents,groups_json,payload FROM auto_ads WHERE expires_at>? ORDER BY created_at'+(Number.isFinite(perChat)?' DESC':'')+',title',new Date(now.getTime()+600000).toISOString());
+ const ads=await all(db,'SELECT provider,product_hash,title,source_url,price_cents,reference_cents,groups_json,payload FROM auto_ads WHERE expires_at>? ORDER BY created_at DESC,title',new Date(now.getTime()+600000).toISOString());
  let sent=0,failed=0,retry=0,attempts=0;const perChatSent=new Map();
+ // Scheduled run: a chat may have as many automatic sends today as windows already opened, and gets at most one per run.
+ const opened=SEND_SLOTS.filter(m=>local.minute>=m).length,limit=force?perChat:1;
+ const autoSent=force?new Map():new Map((await all(db,"SELECT chat_id,COUNT(*) n FROM telegram_sends WHERE day=? AND manual=0 AND state IN ('sending','sent') GROUP BY chat_id",day)).map(r=>[r.chat_id,r.n]));
  outer:for(const ad of ads){
   let groups;try{groups=JSON.parse(ad.groups_json);}catch{continue;}
   for(const c of chats){
    if(!groups.includes(c.community_slug))continue;
    if(attempts>=max)break outer;
    // Manual button: at most `perChat` ads per chat per press, newest first.
-   if((perChatSent.get(c.chat_id)||0)>=perChat)continue;
+   if((perChatSent.get(c.chat_id)||0)>=limit)continue;
+   if(!force&&(autoSent.get(c.chat_id)||0)>=opened)continue;
    // One product per family, chat and day: near-identical variants (e.g. same doll line in other colors) are not posted in a row.
    const family=productFamily(ad.title);
    if(family&&await db.prepare("SELECT 1 FROM telegram_sends WHERE day=? AND chat_id=? AND family=? AND product_hash<>? AND state IN ('sending','sent') LIMIT 1").bind(day,c.chat_id,family,ad.product_hash).first())continue;
    if(!telegramMessage(ad))continue;
-   const lock=await run(db,"INSERT OR IGNORE INTO telegram_sends(day,product_hash,chat_id,state,created_at,family) VALUES(?,?,?,'sending',?,?)",day,ad.product_hash,c.chat_id,at,family);
+   const lock=await run(db,"INSERT OR IGNORE INTO telegram_sends(day,product_hash,chat_id,state,created_at,family,manual) VALUES(?,?,?,'sending',?,?,?)",day,ad.product_hash,c.chat_id,at,family,force?1:0);
    if(lock.meta.changes!==1)continue;
    if(attempts++)await pause(1100);
    try{

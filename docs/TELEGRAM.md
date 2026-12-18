@@ -39,6 +39,9 @@ A [Bot API](https://core.telegram.org/bots/api) é oficial e gratuita. Um bot qu
 ## Enviar anúncios agora (0.45.5, botão geral)
 Botão em `/admin/daily-desk` (Preparar ofertas), também em `/admin/telegram`; rota `POST /admin/send-now`, código `src/distribution.js`. Roda o garimpo completo (Magalu e Lomadee) num ciclo manual próprio (`autoAdCycle(..., manual=true)`, slot `manual:<minuto>`), fora da agenda de 2h, e envia imediatamente a **todos os canais** de `CHANNELS`, ignorando a janela 7h–22h. Hoje: Telegram ativo; WhatsApp listado como canal e responde "transporte ainda não ativo" até o envio real existir (basta implementar o `send` dele). Continua valendo: limite diário de novos anúncios por grupo (3), chave diária por produto (não repete), uma variação por família e grupo por dia. O resultado aparece no topo da página, por canal.
 
+## Ritmo do envio automático (0.48.2, pedido do titular 18/12)
+Até 5 anúncios automáticos por grupo por dia, um em cada horário: **8h, 11h, 14h, 17h e 20h (MS)** (`SEND_SLOTS` em `src/telegram.js`). O cron roda a cada 15 min e, para cada grupo, só envia se o número de envios automáticos do dia for menor que o número de horários já abertos, no máximo 1 por execução, começando pelo anúncio mais novo. Se um horário passar sem anúncio disponível, ele é compensado no cron seguinte, sempre 1 por vez. Envios do botão "Enviar anúncios agora" são extras e não contam (`telegram_sends.manual`, migração 0037). A cota de anúncios novos do garimpo é 5 por grupo (migração 0036, outra frente).
+
 ## Limites
 - O Telegram recebe apenas anúncios das comunidades elegíveis do garimpo (ativas, com convite e administração confirmados). Mapear um grupo do Telegram para uma comunidade inativa não gera envios.
 - Não há imagem do produto ainda: a mensagem é o mesmo texto do painel, com prévia do link gerada pelo próprio Telegram.
