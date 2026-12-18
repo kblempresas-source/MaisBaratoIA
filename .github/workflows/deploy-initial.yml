@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Testes essenciais (0.49.1 — departamento Magalu prevalece sobre palavra solta do título)
+      - name: Testes essenciais (0.49.2 — leitura tolerante da resposta da IA de categoria)
         run: npm run check && npm test
       - name: Validar runtime local antes da migração remota
         env:

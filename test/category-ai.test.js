@@ -29,3 +29,7 @@ test('guarda move anúncio do grupo errado para o certo e mantém grupos de ofer
  const off=await guardAdCategories({},[ad],groups,{},now,async()=>null);
  assert.deepEqual(off.ads[0].groups,ad.groups);
 });
+test('resposta da IA com variação de escrita ainda vale', ()=>{
+ assert.equal(parseSegment('```json\n{"segmento": "Casa_Utilidades"}\n```'),'casa-utilidades');
+ assert.equal(parseSegment('{"segmento":"mundo pet"}'),'mundo-pet');
+});
