@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Testes essenciais (0.45.1 — selo Recomendado no botão Telegram)
+      - name: Testes essenciais (0.45.2 — piso Magalu de 15 por cento e 10 reais)
         run: npm run check && npm test
       - name: Validar runtime local antes da migração remota
         env:

@@ -666,3 +666,11 @@ test('landing oferece Telegram quando a comunidade tem convite e redireciona com
  f.sqlite.exec("UPDATE communities SET telegram_url=NULL WHERE slug='tecnologia'");assert.equal((await f.post('/entrar/tecnologia',{channel:'telegram'})).status,404);
  assert.doesNotMatch(await (await f.call('/')).text(),/Entrar no Telegram/);
 });
+test('Magalu: piso de 15% e R$10 decidido pelo titular',async()=>{
+ const {normalizeMagaluResearch}=await import('../src/magalu-auto.js');
+ const now=new Date('2026-12-18T13:00:00Z'),dest='https://www.magazineluiza.com.br/panela/p/12345/ud/pan/?seller_id=magazineluiza';
+ const item={code:'12345',source_url:dest,price_cents:8500,reference_cents:10000,seller_id:'magazineluiza',seller_name:'Magalu',purchase_button_seen:true,page_indexed_today:true,coupon_required:false,condition:'new',payment_terms:'Pix',checked_at:now.toISOString()};
+ assert.equal(normalizeMagaluResearch({items:[item]},now).length,1);
+ assert.equal(normalizeMagaluResearch({items:[{...item,price_cents:8600}]},now).length,0);
+ assert.equal(normalizeMagaluResearch({items:[{...item,price_cents:5100,reference_cents:6000}]},now).length,0);
+});

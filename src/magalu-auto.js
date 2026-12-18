@@ -2,6 +2,8 @@ import {magaluCode,magaluLinkForObservation} from './magalu.js';
 import {resolvedMagalu,magaluCommercialPrice} from './magalu-batch.js';
 import {classifyLomadee} from './lomadee-product.js';
 import {makeAd} from './auto-hunt.js';
+// Owner decision 18/12/2026: Magalu ads need at least 15% and R$10 off the store's announced reference.
+export const MAGALU_MIN_PCT=0.15;
 const root='https://ia.magalu.com.br',store='in_1589922';
 const safeText=(v,max)=>typeof v==='string'&&v.trim().length>=2&&v.length<=max&&!/[\r\n]|https?:\/\/|www\./i.test(v)?v.trim():null;
 const id=v=>typeof v==='string'&&/^[a-z0-9_-]{1,100}$/i.test(v);
@@ -26,7 +28,7 @@ export function normalizeMagaluResearch(body,now=new Date()){
  const rows=[],seen=new Set();
  for(const x of body.items){const code=magaluCode(x?.source_url),checked=Date.parse(x?.checked_at),reference=x?.reference_cents;
   const seller=safeText(x?.seller_name,100);let u;try{u=new URL(x.source_url);}catch{continue;}
-  if(u.hostname!=='www.magazineluiza.com.br'||u.hash||[...u.searchParams.keys()].some(k=>k!=='seller_id')||u.searchParams.get('seller_id')!==x.seller_id||!code||code!==String(x.code||'').toLowerCase()||seen.has(code)||!id(x.seller_id)||!seller||x.purchase_button_seen!==true||x.page_indexed_today!==true||x.coupon_required!==false||x.condition!=='new'||x.payment_terms!=='Pix'||!cents(x.price_cents)||!cents(reference)||reference-x.price_cents<1000||(reference-x.price_cents)/reference<0.20||!Number.isFinite(checked)||checked>now.getTime()||checked<now.getTime()-45*60000)continue;
+  if(u.hostname!=='www.magazineluiza.com.br'||u.hash||[...u.searchParams.keys()].some(k=>k!=='seller_id')||u.searchParams.get('seller_id')!==x.seller_id||!code||code!==String(x.code||'').toLowerCase()||seen.has(code)||!id(x.seller_id)||!seller||x.purchase_button_seen!==true||x.page_indexed_today!==true||x.coupon_required!==false||x.condition!=='new'||x.payment_terms!=='Pix'||!cents(x.price_cents)||!cents(reference)||reference-x.price_cents<1000||(reference-x.price_cents)/reference<MAGALU_MIN_PCT||!Number.isFinite(checked)||checked>now.getTime()||checked<now.getTime()-45*60000)continue;
   seen.add(code);rows.push({code,price:x.price_cents,reference,sellerId:x.seller_id,seller,terms:'Pagamento no Pix',expiry:new Date(checked+45*60000).toISOString(),research:true});
  }return rows;
 }
@@ -53,7 +55,7 @@ export function magaluBatchAds(body,rows,account,groups,remaining,now=new Date()
   const price=magaluCommercialPrice(x),title=safeText(x.title,180),dest=x.canonical_product_url;
   const link=magaluLinkForObservation(x.affiliate_url,dest,code);
   if(!price||price.current!==row.price||(row.research&&price.reference!==row.reference)){stats.priceMismatch++;continue;}
-  if(!link||magaluCode(dest)!==code||!title||Date.parse(row.expiry)<=now.getTime()||price.reference-price.current<1000||(price.reference-price.current)/price.reference<0.20){stats.rejected++;continue;}
+  if(!link||magaluCode(dest)!==code||!title||Date.parse(row.expiry)<=now.getTime()||price.reference-price.current<1000||(price.reference-price.current)/price.reference<MAGALU_MIN_PCT){stats.rejected++;continue;}
   const u=new URL(dest),parts=u.pathname.split('/'),cat=cats[parts[parts.indexOf('p')+2]],cl=classifyLomadee(title,cat?[cat]:[]);
   if(!cl){stats.rejected++;continue;}
   const ad=makeAd({provider:'magalu',title,merchant:row.seller,url:dest,price:price.current,reference:price.reference,category:cl.category,category_source:cl.category_source,category_original:cl.category_original,category_segment:cl.segment,expiry:row.expiry,terms:'Vendido por '+row.seller+'. '+row.terms+'; preço confirmado na API Magalu. '+(row.research?'Opção de compra exibida na página pesquisada; estoque e entrega por CEP não confirmados.':'Disponibilidade conforme fonte autorizada, sujeita a alteração.'),link,basis:'catalog_reference'},groups,now);
