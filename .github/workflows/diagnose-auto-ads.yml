@@ -25,5 +25,5 @@ jobs:
           MB_D1_ID: ${{ secrets.MB_D1_ID }}
           LOMADEE_API_KEY: ${{ secrets.LOMADEE_API_KEY }}
           MB_AUDIT: "0"
-          MB_RUN: "magalu-14h"
+          MB_RUN: "magalu-16h"
         run: node scripts/diagnose-auto-ads.mjs
