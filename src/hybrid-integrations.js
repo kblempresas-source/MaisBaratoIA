@@ -3,7 +3,7 @@ import {lomadeeOrganizations,lomadeePriceUnits} from './lomadee-scope.js';
 import {classifyLomadee} from './lomadee-product.js';
 const methods=Object.freeze({
  lomadee:{primary:'API oficial',alternative:'Portal autorizado / importação'},
- shopee:{primary:'Portal assistido (API pendente)',alternative:'API oficial quando liberada'},
+ shopee:{primary:'API oficial de afiliados (liga com SHOPEE_APP_ID e SHOPEE_APP_SECRET)',alternative:'Portal assistido enquanto a chave não sai'},
  'mercado-livre':{primary:'Portal assistido',alternative:'Feed ou exportação autorizada'},
  amazon:{primary:'Portal / SiteStripe quando permitido',alternative:'API ou exportação autorizada'},
  hotmart:{primary:'Portal de afiliados e central digital assistida',alternative:'API oficial conforme permissões da conta'},
