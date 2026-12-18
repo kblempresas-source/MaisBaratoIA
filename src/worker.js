@@ -32,6 +32,7 @@ import {commercialRanking,saveCommissionTerms} from './priority.js';
 import {magaluFeedUrl} from './magalu-auto.js';
 import {autoAdCycle,autoAdRows,autoAdPanel} from './auto-ad-store.js';
 import {distributeNow,distributionSummary,sendNowForm} from './distribution.js';
+import {adRedirect,resultsData,resultsPage} from './results.js';
 import {telegramData,telegramPage,telegramDispatch,detectTelegramChats,addTelegramChat,telegramInvite,saveTelegramChat,removeTelegramChat,testTelegramChat} from './telegram.js';
 import {dailyDeskGroups,dailyDeskPage,prepareDailyDrafts,lookupDailyLomadee} from './daily-desk.js';
 import {dailyCoverage} from './daily-coverage.js';
@@ -104,6 +105,7 @@ async function admin(req,env,ctx,url){
   if(!allowed)return error('Permissão insuficiente.',403);
  }
  if(req.method==='GET'&&p==='/admin/daily-desk'){const g=await dailyDeskGroups(db);return html(dailyDeskPage(g,[],[],(url.searchParams.get('msg')?'<p class="notice">'+e(url.searchParams.get('msg'))+'</p>':'')+sendNowForm+autoAdPanel(await autoAdRows(db),g,env.APP_ENV==='production'&&env.AUTO_HUNT_ENABLED==='true',Boolean(magaluFeedUrl(env))||(env.MAGALU_RESEARCH_ENABLED==='true'||env.MAGALU_RESEARCH_ENABLED===true))),200,{'x-robots-tag':'noindex, nofollow','cache-control':'no-store'});}
+ if(req.method==='GET'&&p==='/admin/results'){const d=Number(url.searchParams.get('d'));return html(resultsPage(await resultsData(env,[1,7,30].includes(d)?d:7)),200,{'x-robots-tag':'noindex, nofollow','cache-control':'no-store'});}
  if(req.method==='GET'&&p==='/admin/telegram')return html(telegramPage(await telegramData(env),url.searchParams.get('msg')||''),200,{'x-robots-tag':'noindex, nofollow','cache-control':'no-store'});
  if(req.method==='GET'&&p==='/admin/priority'){const rows=await commercialRanking(db);return html(priorityPage(rows,await dailyCoverage(db,rows)),200,{'x-robots-tag':'noindex, nofollow'});}
  if(req.method==='GET'&&p==='/admin/setup')return html(setupPage(await setupData(env),url.origin),200,{'x-robots-tag':'noindex, nofollow'});
@@ -231,12 +233,13 @@ export default {
   const url=new URL(req.url),p=url.pathname;
   try{
    if(['/', '/robots.txt','/sitemap.xml','/privacidade'].includes(p)||p.startsWith('/entrar/'))env=await publicEnvironment(env);
-   if(p==='/health'&&req.method==='GET'){if(!await first(env.DB,'SELECT id FROM settings WHERE id=1'))return error('Banco indisponível.',503);return new Response(JSON.stringify({ok:true,version:'0.46.0',commercial:false,magaluResearch:env.MAGALU_RESEARCH_ENABLED==='true'||env.MAGALU_RESEARCH_ENABLED===true}),{headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});}
+   if(p==='/health'&&req.method==='GET'){if(!await first(env.DB,'SELECT id FROM settings WHERE id=1'))return error('Banco indisponível.',503);return new Response(JSON.stringify({ok:true,version:'0.47.0',commercial:false,magaluResearch:env.MAGALU_RESEARCH_ENABLED==='true'||env.MAGALU_RESEARCH_ENABLED===true}),{headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});}
    if(p==='/robots.txt'&&req.method==='GET')return new Response(launchReady(env)?'User-agent: *\nDisallow: /admin\nDisallow: /api/\nDisallow: /entrar/\nSitemap: '+canonicalOrigin(env.PUBLIC_ORIGIN)+'/sitemap.xml\n':'User-agent: *\nDisallow: /\n',{headers:{'content-type':'text/plain; charset=utf-8'}});
    if(p==='/sitemap.xml'&&req.method==='GET')return launchReady(env)?new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>'+e(canonicalOrigin(env.PUBLIC_ORIGIN))+'/</loc></url></urlset>',{headers:{'content-type':'application/xml; charset=utf-8'}}):error('Não publicado.',404);
    if(p==='/favicon.svg'&&req.method==='GET')return new Response('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#12683a"/><path d="M14 43V21h7l11 13 11-13h7v22h-8V32l-10 11-10-11v11z" fill="#fff"/></svg>',{headers:{'content-type':'image/svg+xml','cache-control':'public,max-age=86400','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'"}});
 
    if(p==='/privacidade'&&req.method==='GET'){const priv=privacyConfig(env);return html(page('Privacidade — MaisBarato IA','<h1>Privacidade e transparência</h1><div class="card"><p>Não exigimos cadastro para escolher uma comunidade. Nesta versão, registramos contagens agregadas de visitas e cliques por dia e código de campanha, sem coletar números de telefone ou conteúdo das conversas.</p><p>Ao entrar em um grupo, você será direcionado ao WhatsApp ou ao Telegram, conforme sua escolha, e estará sujeito às regras e políticas desse aplicativo. Podemos receber comissões de afiliados; não realizamos o checkout.</p>'+(priv?'<p>Responsável: '+e(priv.controller)+'. Contato para solicitações de privacidade: '+e(priv.email)+'.</p>':'<p>Política preliminar: identificação e contato pendentes.</p>')+'<p>As contagens servem para medir aquisição. Solicitações administrativas, registros de segurança e dados de operação são acessíveis somente a usuários autorizados. A landing utiliza fotografias ilustrativas hospedadas na Pexels; o navegador carrega essas imagens diretamente, sem enviar o endereço da página como referência. A Pexels e demais serviços externos seguem políticas próprias.</p></div>',{noindex:true}));}
+   if(p.startsWith('/o/')&&(req.method==='GET'||req.method==='HEAD')){const r=await adRedirect(req,env,url,()=>recordAllowed(req,env));if(r.count)background(ctx,r.count);return r.response;}
    if(p.startsWith('/api/devices/'))return await deviceAPI(req,env,p);
    if(p==='/admin'||p.startsWith('/admin/'))return await admin(req,env,ctx,url);
    if(p==='/'&&req.method==='GET'){

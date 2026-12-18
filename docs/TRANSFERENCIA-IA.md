@@ -11,6 +11,8 @@
 **Magalu:** a tarefa de pesquisa rodou às 08h01 MS (commit 37d6cfc, "sem candidatos elegíveis") e gravou items:[], então 0 reservas e 0 anúncios. O motor Magalu está pronto, mas o volume depende da pesquisa encontrar candidatos que passem no filtro (≥20% e ≥R$10, Pix, vendedor, botão de compra). Em 18/12 às 08h52 MS o titular decidiu baixar o piso Magalu para **15% e R$ 10**. Isso está em produção na 0.45.2 (deploy 50299321729, constante MAGALU_MIN_PCT em src/magalu-auto.js) e vale para a entrada da pesquisa e para a revalidação do lote. A Lomadee continua com 20% e R$ 10. A tarefa de pesquisa precisa usar o mesmo piso.
 **Pendente:** primeiro anúncio Magalu real; cobertura dos grupos Automotivo, Moda, Esporte, Pet, Premium e Imperdíveis.
 
+**Resultados (18/12, 0.47.0):** painel `/admin/results` com envios e cliques por grupo, fornecedor, anúncio, canal e dia, mais visitas e entradas pela landing. O botão "Ver oferta" do Telegram passa por `/o/<código>` (302 para o mesmo link de afiliado) e conta cliques agregados em `ad_stats_daily` (migração 0034, `src/results.js`). Detalhes e limites em [RESULTADOS.md](RESULTADOS.md). Mensagens anteriores à 0.47.0 não têm clique medido.
+
 **Telegram (18/12, decisão do titular, D20):** envio automático dos mesmos anúncios de `auto_ads` para grupos/canais próprios do Telegram pela Bot API oficial; painel `/admin/telegram`, migração 0031, `src/telegram.js`, guia [TELEGRAM.md](TELEGRAM.md). Ativa só com o secret `TELEGRAM_BOT_TOKEN` e destinos marcados. WhatsApp continua sem envio automático.
 
 ## 1. Missão, produto e direção comercial
