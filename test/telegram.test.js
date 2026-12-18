@@ -91,3 +91,12 @@ test('envio manual forçado ignora o horário de silêncio',async()=>{
  assert.equal((await telegramDispatch(f.env,night,t.fetcher,async()=>{})).state,'quiet_hours');
  const r=await telegramDispatch(f.env,new Date('2026-12-18T13:00:00Z'),t.fetcher,async()=>{},20,true);assert.equal(r.sent,1);
 });
+test('envio geral roda garimpo e todos os canais, inclusive WhatsApp quando existir',async()=>{
+ const {distributeNow,distributionSummary,CHANNELS}=await import('../src/distribution.js');
+ assert.deepEqual(CHANNELS.map(c=>c.key),['telegram','whatsapp']);
+ const f=fixture();const calls=[];
+ const channels=[{key:'telegram',name:'Telegram',send:async()=>{calls.push('tg');return {state:'done',sent:2,failed:0};}},{key:'whatsapp',name:'WhatsApp',send:async()=>{calls.push('wa');return {state:'not_available'};}}];
+ const r=await distributeNow({...f.env,APP_ENV:'dev'},now,fetch,channels);
+ assert.deepEqual(calls,['tg','wa']);assert.equal(r.cycle.state,'disabled');
+ const s=distributionSummary(r,channels);assert.match(s,/Telegram: ok · enviados 2/);assert.match(s,/WhatsApp: transporte ainda não ativo/);
+});

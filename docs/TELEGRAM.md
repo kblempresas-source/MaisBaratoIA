@@ -36,8 +36,8 @@ A [Bot API](https://core.telegram.org/bots/api) é oficial e gratuita. Um bot qu
 - Sem ressalvas defensivas ("Atenção…", "Não é histórico…", "podem mudar"): o titular decidiu que o cliente decide a compra. Mantida só a identificação de publicidade/afiliado. O texto do painel (`auto_ads.payload`, usado no WhatsApp) segue o mesmo padrão: título, "De R$ X por R$ Y (N% OFF)", publicidade e link.
 - Variações quase iguais (mesmas três primeiras palavras significativas do título, ex.: "Porta Perfume com Boneca …" em cores diferentes) vão uma só vez por grupo e dia (`telegram_sends.family`, migração 0033).
 
-## Enviar anúncios agora (0.45.4)
-Botão em `/admin/telegram`: roda o garimpo completo (Magalu e Lomadee) num ciclo manual próprio (`auto_ad_runs.slot = manual:<minuto>`), fora da agenda de 2h e do horário do cron, e em seguida envia ao Telegram ignorando a janela 7h–22h. Continua valendo: limite diário de novos anúncios por grupo (3), chave diária por produto (não repete), uma variação por família e grupo por dia. "Só enviar os anúncios pendentes" apenas envia o que já está vigente, também a qualquer hora.
+## Enviar anúncios agora (0.45.5, botão geral)
+Botão em `/admin/daily-desk` (Preparar ofertas), também em `/admin/telegram`; rota `POST /admin/send-now`, código `src/distribution.js`. Roda o garimpo completo (Magalu e Lomadee) num ciclo manual próprio (`autoAdCycle(..., manual=true)`, slot `manual:<minuto>`), fora da agenda de 2h, e envia imediatamente a **todos os canais** de `CHANNELS`, ignorando a janela 7h–22h. Hoje: Telegram ativo; WhatsApp listado como canal e responde "transporte ainda não ativo" até o envio real existir (basta implementar o `send` dele). Continua valendo: limite diário de novos anúncios por grupo (3), chave diária por produto (não repete), uma variação por família e grupo por dia. O resultado aparece no topo da página, por canal.
 
 ## Limites
 - O Telegram recebe apenas anúncios das comunidades elegíveis do garimpo (ativas, com convite e administração confirmados). Mapear um grupo do Telegram para uma comunidade inativa não gera envios.

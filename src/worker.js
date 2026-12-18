@@ -31,6 +31,7 @@ import {importCommissionReport} from './reports.js';
 import {commercialRanking,saveCommissionTerms} from './priority.js';
 import {magaluFeedUrl} from './magalu-auto.js';
 import {autoAdCycle,autoAdRows,autoAdPanel} from './auto-ad-store.js';
+import {distributeNow,distributionSummary,sendNowForm} from './distribution.js';
 import {telegramData,telegramPage,telegramDispatch,detectTelegramChats,addTelegramChat,telegramInvite,saveTelegramChat,removeTelegramChat,testTelegramChat} from './telegram.js';
 import {dailyDeskGroups,dailyDeskPage,prepareDailyDrafts,lookupDailyLomadee} from './daily-desk.js';
 import {dailyCoverage} from './daily-coverage.js';
@@ -102,7 +103,7 @@ async function admin(req,env,ctx,url){
   const allowed=identity.role==='operator'&&(p.startsWith('/admin/communities/')||p.startsWith('/admin/campaigns/')||p==='/admin/radar/import'||p==='/admin/editorial'||p.startsWith('/admin/queue/'));
   if(!allowed)return error('Permissão insuficiente.',403);
  }
- if(req.method==='GET'&&p==='/admin/daily-desk'){const g=await dailyDeskGroups(db);return html(dailyDeskPage(g,[],[],autoAdPanel(await autoAdRows(db),g,env.APP_ENV==='production'&&env.AUTO_HUNT_ENABLED==='true',Boolean(magaluFeedUrl(env))||(env.MAGALU_RESEARCH_ENABLED==='true'||env.MAGALU_RESEARCH_ENABLED===true))),200,{'x-robots-tag':'noindex, nofollow','cache-control':'no-store'});}
+ if(req.method==='GET'&&p==='/admin/daily-desk'){const g=await dailyDeskGroups(db);return html(dailyDeskPage(g,[],[],(url.searchParams.get('msg')?'<p class="notice">'+e(url.searchParams.get('msg'))+'</p>':'')+sendNowForm+autoAdPanel(await autoAdRows(db),g,env.APP_ENV==='production'&&env.AUTO_HUNT_ENABLED==='true',Boolean(magaluFeedUrl(env))||(env.MAGALU_RESEARCH_ENABLED==='true'||env.MAGALU_RESEARCH_ENABLED===true))),200,{'x-robots-tag':'noindex, nofollow','cache-control':'no-store'});}
  if(req.method==='GET'&&p==='/admin/telegram')return html(telegramPage(await telegramData(env),url.searchParams.get('msg')||''),200,{'x-robots-tag':'noindex, nofollow','cache-control':'no-store'});
  if(req.method==='GET'&&p==='/admin/priority'){const rows=await commercialRanking(db);return html(priorityPage(rows,await dailyCoverage(db,rows)),200,{'x-robots-tag':'noindex, nofollow'});}
  if(req.method==='GET'&&p==='/admin/setup')return html(setupPage(await setupData(env),url.origin),200,{'x-robots-tag':'noindex, nofollow'});
@@ -126,6 +127,7 @@ async function admin(req,env,ctx,url){
  if(req.method!=='POST')return error('Página não encontrada.',404);
  let f;try{f=await form(req);}catch{return error('Solicitação inválida.',400);}
  if(p==='/admin/setup/site'){try{return await saveSiteSettings(env,f,actor)?redirect('/admin/setup'):error('Configuração alterada. Reabra o painel.',409);}catch(e){return error(/inválid|Configure/.test(e.message)?e.message:'Não foi possível salvar configuração.',400);}}
+ if(p==='/admin/send-now'){try{return redirect('/admin/daily-desk?msg='+encodeURIComponent(distributionSummary(await distributeNow(env,new Date(),(...a)=>globalThis.fetch(...a)))));}catch{return error('Não foi possível enviar agora.',503);}}
  if(p==='/admin/daily-desk'){try{const groups=await dailyDeskGroups(db);if(f.get('mode')==='auto'){const result=await autoAdCycle(env,new Date(),(...args)=>globalThis.fetch(...args),undefined,false,true);const response=redirect('/admin/daily-desk');response.headers.set('x-mb-auto-summary',JSON.stringify(result));return response;}if(f.get('mode')==='search'){if(f.get('attested')!=='on')throw Error('Confirme consulta autorizada');return html(dailyDeskPage(groups,[],await lookupDailyLomadee(env,f.get('query'))),200,{'cache-control':'no-store','x-robots-tag':'noindex, nofollow'});}if(f.get('mode')!=='draft')throw Error('Modo inválido');return html(dailyDeskPage(groups,prepareDailyDrafts(f,groups)),200,{'cache-control':'no-store','x-robots-tag':'noindex, nofollow'});}catch(e){return error(/inválid|Confirme|Promoção|Cupom|duplicado|colunas|ofertas|indisponível|confirmadas/.test(e.message)?e.message:'Não foi possível preparar ofertas.',400);}}
  if(p==='/admin/telegram'){try{const action=f.get('action'),fx=(...a)=>globalThis.fetch(...a);let msg='Salvo.';
   if(action==='detect')msg='Grupos e canais detectados: '+await detectTelegramChats(env,fx);
@@ -134,7 +136,7 @@ async function admin(req,env,ctx,url){
   else if(action==='remove'){await removeTelegramChat(db,f.get('chat_id'));msg='Destino removido.';}
   else if(action==='invite'){await telegramInvite(env,f.get('chat_id'),fx);msg='Convite do Telegram salvo na comunidade; o botão aparece na landing.';}
   else if(action==='test'){await testTelegramChat(env,f.get('chat_id'),fx);msg='Mensagem de teste enviada.';}
-  else if(action==='run-now'){const cycle=await autoAdCycle(env,new Date(),fx,undefined,false,false,true);const r=await telegramDispatch(env,new Date(),fx,undefined,20,true);msg='Garimpo: '+cycle.state+' · novos anúncios '+(cycle.count||0)+(cycle.stats?.renewed?' · renovados '+cycle.stats.renewed:'')+(cycle.stats&&!cycle.stats.openSlots?' · limite diário dos grupos atingido':'')+' — Telegram: '+r.state+(r.state==='done'?' · enviados '+r.sent+' · falhas '+r.failed:'');}
+  else if(action==='run-now'){msg=distributionSummary(await distributeNow(env,new Date(),fx));}
   else if(action==='send'){const r=await telegramDispatch(env,new Date(),fx,undefined,20,true);msg='Envio: '+r.state+(r.state==='done'?' · enviados '+r.sent+' · falhas '+r.failed+(r.retry?' · limite do Telegram, nova tentativa no próximo ciclo':''):'');}
   else throw Error('Ação inválida');
   return redirect('/admin/telegram?msg='+encodeURIComponent(msg));
@@ -229,7 +231,7 @@ export default {
   const url=new URL(req.url),p=url.pathname;
   try{
    if(['/', '/robots.txt','/sitemap.xml','/privacidade'].includes(p)||p.startsWith('/entrar/'))env=await publicEnvironment(env);
-   if(p==='/health'&&req.method==='GET'){if(!await first(env.DB,'SELECT id FROM settings WHERE id=1'))return error('Banco indisponível.',503);return new Response(JSON.stringify({ok:true,version:'0.45.4',commercial:false,magaluResearch:env.MAGALU_RESEARCH_ENABLED==='true'||env.MAGALU_RESEARCH_ENABLED===true}),{headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});}
+   if(p==='/health'&&req.method==='GET'){if(!await first(env.DB,'SELECT id FROM settings WHERE id=1'))return error('Banco indisponível.',503);return new Response(JSON.stringify({ok:true,version:'0.45.5',commercial:false,magaluResearch:env.MAGALU_RESEARCH_ENABLED==='true'||env.MAGALU_RESEARCH_ENABLED===true}),{headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}});}
    if(p==='/robots.txt'&&req.method==='GET')return new Response(launchReady(env)?'User-agent: *\nDisallow: /admin\nDisallow: /api/\nDisallow: /entrar/\nSitemap: '+canonicalOrigin(env.PUBLIC_ORIGIN)+'/sitemap.xml\n':'User-agent: *\nDisallow: /\n',{headers:{'content-type':'text/plain; charset=utf-8'}});
    if(p==='/sitemap.xml'&&req.method==='GET')return launchReady(env)?new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>'+e(canonicalOrigin(env.PUBLIC_ORIGIN))+'/</loc></url></urlset>',{headers:{'content-type':'application/xml; charset=utf-8'}}):error('Não publicado.',404);
    if(p==='/favicon.svg'&&req.method==='GET')return new Response('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#12683a"/><path d="M14 43V21h7l11 13 11-13h7v22h-8V32l-10 11-10-11v11z" fill="#fff"/></svg>',{headers:{'content-type':'image/svg+xml','cache-control':'public,max-age=86400','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'"}});

@@ -676,3 +676,7 @@ test('Magalu: piso de 15% e R$10 decidido pelo titular',async()=>{
  assert.equal(normalizeMagaluResearch({items:[{...item,price_cents:8600}]},now).length,0);
  assert.equal(normalizeMagaluResearch({items:[{...item,price_cents:5100,reference_cents:6000}]},now).length,0);
 });
+test('botão geral Enviar anúncios agora fica em Preparar ofertas e responde com resumo por canal',async()=>{const f=fixture();
+ const page=await (await f.call('/admin/daily-desk',{},f.admin)).text();assert.match(page,/action="\/admin\/send-now"/);
+ const r=await f.post('/admin/send-now',{});assert.equal(r.status,303);const loc=decodeURIComponent(r.headers.get('location'));assert.match(loc,/^\/admin\/daily-desk\?msg=/);assert.match(loc,/Telegram: desligado/);assert.match(loc,/WhatsApp: transporte ainda não ativo/);
+});
