@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Testes essenciais (0.44.2 — categoria correta por grupo)
+      - name: Testes essenciais (0.45.0 — Telegram: envio por categoria, landing e painel)
         run: npm run check && npm test
       - name: Validar runtime local antes da migração remota
         env:
