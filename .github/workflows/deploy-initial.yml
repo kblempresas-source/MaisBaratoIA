@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Testes essenciais (0.48.2 — Telegram espalha 5 envios por grupo ao longo do dia)
+      - name: Testes essenciais (0.48.3 — cron a partir das 07h MS para a pesquisa Magalu)
         run: npm run check && npm test
       - name: Validar runtime local antes da migração remota
         env:
