@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Testes essenciais (0.45.5 — botão geral Enviar anúncios agora para todos os canais)
+      - name: Testes essenciais (0.45.6 — Enviar anúncios agora sem limite diário)
         run: npm run check && npm test
       - name: Validar runtime local antes da migração remota
         env:

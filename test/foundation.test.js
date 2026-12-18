@@ -584,9 +584,13 @@ test('garimpo automático: catálogo, disponibilidade, link próprio sem POST, g
  assert.equal(catalogOpportunities({data:[{...product,options:[{...product.options[0],stocks:[{value:0}]}]}]},brand).length,0);
  f.sqlite.prepare("UPDATE lomadee_brands SET organization_id='org',channel_id='channel',channel_matched=1,matched_at='2026-12-17T15:00:00Z',sample_unit='brl',sample_evidence='fixture BRL' WHERE name='Brinox'").run();
  const env={...f.env,APP_ENV:'production',AUTO_HUNT_ENABLED:'true',LOMADEE_API_KEY:'fixture'};
- const cycle=await autoAdCycle(env,now,fake,async()=>{});assert.equal(cycle.count,1);
+ // Daily quota of casa-utilidades already used by 3 other products: the scheduled cycle adds nothing, the manual button still adds.
+ f.sqlite.exec("INSERT INTO auto_ad_daily_keys(day,product_hash,groups_json) VALUES('2026-12-17','x1','[\"casa-utilidades\"]'),('2026-12-17','x2','[\"casa-utilidades\"]'),('2026-12-17','x3','[\"casa-utilidades\"]')");
+ assert.equal((await autoAdCycle(env,new Date(now.getTime()-7200000),fake,async()=>{})).count,0);
+ const cycle=await autoAdCycle(env,new Date(now.getTime()-60000),fake,async()=>{},false,false,true);assert.equal(cycle.count,1);
+ f.sqlite.exec("DELETE FROM auto_ad_daily_keys WHERE product_hash IN ('x1','x2','x3')");
  assert.equal((await autoAdRows(f.env.DB,now)).length,1);
- assert.equal((await autoAdCycle(env,now,fake,async()=>{})).state,'already_run');
+ assert.equal((await autoAdCycle(env,now,fake,async()=>{})).count,0);
  // Manual "send now": runs outside the 2h slot but never duplicates the product already announced today.
  const manual=await autoAdCycle(env,now,fake,async()=>{},false,false,true);assert.equal(manual.state,'done');assert.equal(manual.count,0);assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM auto_ad_daily_keys').get().n,1);
  assert.equal((await autoAdRows(f.env.DB,new Date(now.getTime()+7200000))).length,0);
@@ -595,7 +599,7 @@ test('garimpo automático: catálogo, disponibilidade, link próprio sem POST, g
  assert.equal(renewal.count,0);assert.equal(renewal.stats.renewed,1);
  const renewed=await autoAdRows(f.env.DB,later);assert.equal(renewed.length,1);assert.equal(renewed[0].price_cents,3000);assert.deepEqual(JSON.parse(renewed[0].groups_json),['casa-utilidades']);
  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM auto_ad_daily_keys').get().n,1);assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM auto_ads').get().n,1);
- assert.match(f.sqlite.prepare('SELECT stats FROM auto_ad_runs WHERE count=1').get().stats,/"eligibleGroups":2/);
+ assert.match(f.sqlite.prepare('SELECT stats FROM auto_ad_runs WHERE count=1 AND slot LIKE \'manual:%\'').get().stats,/"eligibleGroups":2/);
  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM price_observations').get().n,0);assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM assisted_publications').get().n,0);
 });
 

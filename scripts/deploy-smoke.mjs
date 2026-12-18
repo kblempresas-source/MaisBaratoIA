@@ -5,10 +5,10 @@ assert.match(origin||'',/^https:\/\/maisbarato-ia\.[a-z0-9-]+\.workers\.dev$/);
 const call=(path,opts={})=>fetch(origin+path,{...opts,redirect:'manual',signal:AbortSignal.timeout(15000)});
 let health;
 for(let n=0;n<8;n++){
- try{const r=await call('/health');if(r.ok){health=await r.json();if(health.ok&&health.version==='0.45.5'&&health.magaluResearch===true)break;}}catch{}
+ try{const r=await call('/health');if(r.ok){health=await r.json();if(health.ok&&health.version==='0.45.6'&&health.magaluResearch===true)break;}}catch{}
  await new Promise(r=>setTimeout(r,3000));
 }
-assert.ok(health?.ok,'Health check falhou');assert.equal(health.version,'0.45.5');assert.equal(health.magaluResearch,true,'Flag Magalu ausente no Worker');
+assert.ok(health?.ok,'Health check falhou');assert.equal(health.version,'0.45.6');assert.equal(health.magaluResearch,true,'Flag Magalu ausente no Worker');
 // Health version alone cannot distinguish successive visual hotfixes.
 const scrollHint=/<div class="scroll-hint"><span>Deslize para ver mais<\/span>/;
 let landing,html='';

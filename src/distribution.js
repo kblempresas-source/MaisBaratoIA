@@ -14,8 +14,8 @@ export async function distributeNow(env,now=new Date(),fetcher=fetch,channels=CH
  return {cycle,sent};
 }
 export function distributionSummary({cycle,sent},channels=CHANNELS){
- const parts=['Garimpo: '+(label[cycle.state]||cycle.state)+' · novos anúncios '+(cycle.count||0)+(cycle.stats?.renewed?' · renovados '+cycle.stats.renewed:'')+(cycle.stats&&!cycle.stats.openSlots?' · limite diário dos grupos atingido':'')];
+ const parts=['Garimpo: '+(label[cycle.state]||cycle.state)+' · novos anúncios '+(cycle.count||0)+(cycle.stats?.renewed?' · renovados '+cycle.stats.renewed:'')+(cycle.state==='done'&&!cycle.count?' · nenhum produto novo encontrado':'')];
  for(const c of channels){const r=sent[c.key]||{};parts.push(c.name+': '+(label[r.state]||r.state)+(r.state==='done'?' · enviados '+r.sent+(r.failed?' · falhas '+r.failed:''):''));}
  return parts.join(' — ');
 }
-export const sendNowForm='<form method="post" action="/admin/send-now" class="send-now"><button>Enviar anúncios agora</button><p class="muted">Garimpa Magalu e Lomadee e envia na hora para todos os canais ativos (Telegram; WhatsApp quando o envio estiver ligado), a qualquer horário. Respeita o limite diário por grupo e não repete produtos. Pode levar até 2 minutos.</p></form>';
+export const sendNowForm='<form method="post" action="/admin/send-now" class="send-now"><button>Enviar anúncios agora</button><p class="muted">Garimpa Magalu e Lomadee e envia na hora para todos os canais ativos (Telegram; WhatsApp quando o envio estiver ligado), a qualquer horário. Ignora o limite diário por grupo (até 3 novos por grupo a cada clique) e não repete produtos já enviados no dia. Pode levar até 2 minutos.</p></form>';

@@ -29,7 +29,8 @@ export async function autoAdCycle(env,now=new Date(),fetcher=fetch,pause,researc
   const prior=await all(db,'SELECT product_hash,groups_json FROM auto_ad_daily_keys WHERE day=?',day);
   const existing=await all(db,'SELECT source_url,expires_at FROM auto_ads WHERE expires_at>?',at);
   const remaining=Object.fromEntries(groups.map(g=>[g.slug,Math.min(3,g.daily_limit)]));
-  for(const row of prior){for(const slug of JSON.parse(row.groups_json))remaining[slug]=Math.max(0,(remaining[slug]||0)-1);}
+  // Manual "send now" (titular 18/12): the daily group quota does not apply; each click may add up to 3 new ads per group. Products are still never repeated in the day.
+  if(!manual)for(const row of prior){for(const slug of JSON.parse(row.groups_json))remaining[slug]=Math.max(0,(remaining[slug]||0)-1);}
   const priorGroups=new Map(prior.map(r=>[r.product_hash,JSON.parse(r.groups_json)]));
   // Lomadee runs every 2h with a 2h validity: every ad that would lapse before the next cycle is renewed now with a re-checked price.
   const stable=new Set(existing.filter(x=>Date.parse(x.expires_at)>now.getTime()+135*60000).map(x=>x.source_url));
