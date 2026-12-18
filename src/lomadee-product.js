@@ -10,9 +10,11 @@ export function lomadeePhysical(title,categories){
 // Internal taxonomy, separate from the original feed. Strong product nouns only;
 // merchant name alone cannot turn a generic benefit into a physical item.
 const taxonomy=[
+ // Adult collectibles (Funko etc.) are not children's products; no group receives them automatically.
+ ['colecionaveis','Colecionáveis',/\b(?:funko|colecionaveis?|action figures?|estatuetas?)\b/],
  ['religioso','Artigos religiosos',/\b(?:biblias?|tercos?|rosarios?|crucifixos?|devocionais?|escapularios?|mis(s|ç)ais|imagem (?:sacra|de santo))\b/],
  ['mundo-pet','Pet',/\b(?:racao|arranhador|comedouro|bebedouro pet|coleira|areia sanitaria|tapete higienico|cama pet|brinquedo para (?:cao|cachorro|gato))\b/],
- ['mundo-infantil','Infantil',/\b(?:brinquedos?|bonecas?|bonecos?|pelucias?|carrinhos de bebe|bercos?|fraldas?|mamadeiras?|chupetas?|lego|quebra-cabecas?|massinha|chocalhos?|miniaturas?|roupa infantil|vestido infantil|tenis infantil|sandalia infantil|body bebe|macacao bebe|infantil|bebe)\b/],
+ ['mundo-infantil','Infantil',/\b(?:brinquedos?|bonecas?|bonecos?|pelucias?|carrinhos de bebe|bercos?|fraldas?|mamadeiras?|chupetas?|lego|quebra-cabecas?|massinha|chocalhos?|miniaturas?|mesa de agua|mesa de atividades|escorregador|gangorra|velotrol|triciclo|piscina de bolinhas|casinha infantil|roupa infantil|vestido infantil|tenis infantil|sandalia infantil|body bebe|macacao bebe|infantil|bebe)\b/],
  ['automotivo','Automotivo',/\b(?:pneus?|calotas?|palhetas?|oleo motor|bateria automotiva|central multimidia|tapete automotivo|pastilha de freio|capacete motocicl|amortecedor)\b/],
  ['esporte-fitness','Esporte e Fitness',/\b(?:halter(?:es)?|anilhas?|esteiras? ergometricas?|bicicletas? ergometricas?|kettlebell|chuteiras?|raquetes?|bola de (?:futebol|volei|basquete)|tenis de corrida|luvas? de boxe|colchonete|elastico de treino|equipamento fitness|whey)\b/],
  ['gamer','Gamer',/\b(?:gamer|gamepad|console|joystick|placa de video)\b/],
@@ -29,7 +31,7 @@ export function classifyLomadee(title,categories=[],variant=''){
  // Prefer a specific product phrase, never infer missing facts from category or brand.
  const matches=taxonomy.filter(([, ,re])=>re.test(name));
  // Specific audience/product intent beats broad nouns (e.g. infant shoes, pet bed).
- const explicit=matches.find(([slug])=>['religioso','mundo-pet','mundo-infantil','automotivo','esporte-fitness','gamer'].includes(slug));
+ const explicit=matches.find(([slug])=>['colecionaveis','religioso','mundo-pet','mundo-infantil','automotivo','esporte-fitness','gamer'].includes(slug));
  const hit=explicit|| (matches.length===1?matches[0]:null);
  if(hit){const [segment,category,re]=hit;return {category,segment,category_original:original,category_source:'title_rule',classification_evidence:'Termo do título: '+name.match(re)[0]};}
  if(cats.length&&lomadeePhysical(title,cats)&&lomadeePhysical(title,cats.at(-1)))return {category:cats.at(-1),segment:'',category_original:original,category_source:'provider',classification_evidence:'Categoria registrada pelo fornecedor'};
