@@ -24,4 +24,5 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           MB_D1_ID: ${{ secrets.MB_D1_ID }}
           LOMADEE_API_KEY: ${{ secrets.LOMADEE_API_KEY }}
+          MB_PROBE: "1"
         run: node scripts/diagnose-auto-ads.mjs

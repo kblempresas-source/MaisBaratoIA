@@ -72,3 +72,12 @@ const mr=await fetch(researchUrl+'?slot='+Math.floor(now.getTime()/300000));
 const body=await mr.json();
 log('MAGALU_PESQUISA',{status:mr.status,items:body.items?.length,checked:body.items?.map(x=>x.checked_at),fresh:normalizeMagaluResearch(body,now).length});
 log('REMAINING',remaining);
+// Structure probe for brands outside the allowlist (read-only, small pages).
+if(e.MB_PROBE==='1')for(const b of usable.filter(x=>!['Brinox','Candide','Toymania'].includes(x.name))){
+ for(const qs of ['&isAvailable=true','']){
+  await sleep(6500);
+  const r=await get('/affiliate/products?organizationIds='+b.organization_id+qs+'&limit=3&page=1');
+  const p=r.body?.data?.[0];
+  log('SONDA',{name:b.name,qs,status:r.status,n:r.body?.data?.length,meta:r.body?.meta??r.body?.pagination??Object.keys(r.body||{}),keys:p?Object.keys(p):null,available:p?.available,url:p?.url,opt:p?.options?.[0]?{keys:Object.keys(p.options[0]),available:p.options[0].available,seller:p.options[0].seller,pricing:p.options[0].pricing,stocks:p.options[0].stocks}:null,nopts:p?.options?.length});
+ }
+}
