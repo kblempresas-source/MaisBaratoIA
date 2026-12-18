@@ -12,7 +12,7 @@ jobs:
   verify:
     if: github.ref == 'refs/heads/feat/bloco-a-fundacao'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     env:
       ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -24,19 +24,19 @@ jobs:
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
           const e=process.env,origin='https://maisbarato-ia.kbl-empresas.workers.dev';
-          const call=(p,o={})=>fetch(origin+p,{...o,redirect:'manual',signal:AbortSignal.timeout(100000)});
+          const call=(p,o={})=>fetch(origin+p,{...o,redirect:'manual',signal:AbortSignal.timeout(180000)});
           const root='https://api.cloudflare.com/client/v4/accounts/'+e.CLOUDFLARE_ACCOUNT_ID+'/d1/database/'+e.MB_D1_ID;
           const api=async(path,body)=>{const r=await fetch(root+path,{method:body?'POST':'GET',headers:{authorization:'Bearer '+e.CLOUDFLARE_API_TOKEN,'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{}),redirect:'error',signal:AbortSignal.timeout(15000)});assert.ok(r.ok,'D1 HTTP '+r.status);const d=await r.json();assert.ok(d.success);return d.result;};
           assert.equal((await api('')).name,'maisbarato-ia-db');
           const query=async sql=>(await api('/query',{sql}))[0].results;
-          const counts=async label=>{console.log(label+'_CICLOS '+JSON.stringify(await query("SELECT slot,state,count FROM auto_ad_runs ORDER BY started_at DESC LIMIT 10")));console.log(label+'_ANUNCIOS '+JSON.stringify(await query("SELECT provider,COUNT(*) AS n FROM auto_ads WHERE expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now') GROUP BY provider")));console.log(label+'_MAGALU '+JSON.stringify(await query("SELECT day,COUNT(*) AS n FROM magalu_auto_requests GROUP BY day")));};
+          const counts=async label=>{console.log(label+'_CICLOS '+JSON.stringify(await query("SELECT slot,state,count,stats FROM auto_ad_runs ORDER BY started_at DESC LIMIT 6")));console.log(label+'_ANUNCIOS '+JSON.stringify((await query("SELECT provider,title,source_url,price_cents,reference_cents,groups_json,created_at,expires_at,payload FROM auto_ads WHERE expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now') ORDER BY provider,created_at")).map(r=>({...r,payload:undefined,link:(r.payload.match(/https:\/\/\S+$/)||[''])[0]}))));console.log(label+'_MAGALU '+JSON.stringify(await query("SELECT day,COUNT(*) AS n FROM magalu_auto_requests GROUP BY day")));};
           await counts('ANTES');
           const health=await (await call('/health')).json();console.log('HEALTH '+JSON.stringify(health));assert.equal(health.commercial,false);
           const login=await call('/admin/login',{method:'POST',headers:{origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({username:'admin',password:e.ADMIN_PASSWORD})});assert.equal(login.status,303,'Login falhou');
           const cookie=login.headers.get('set-cookie')?.split(';')[0];assert.ok(cookie);
           try{
            const desk=await call('/admin/daily-desk',{headers:{cookie}});assert.equal(desk.status,200);const html=await desk.text();console.log('GARIMPO_ATIVO '+/Garimpo automático ativo/.test(html));
-           try{const p=await call('/admin/daily-desk',{method:'POST',headers:{origin,cookie,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({mode:'auto'})});console.log('POST_STATUS '+p.status);await p.body?.cancel();}catch(err){console.log('POST_NAO_CONFIRMADO '+err.name);}
+           try{const p=await call('/admin/daily-desk',{method:'POST',headers:{origin,cookie,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({mode:'auto'})});console.log('POST_STATUS '+p.status);console.log('RESUMO '+p.headers.get('x-mb-auto-summary'));await p.body?.cancel();}catch(err){console.log('POST_NAO_CONFIRMADO '+err.name);}
            const after=await call('/admin/daily-desk',{headers:{cookie}});assert.equal(after.status,200);console.log('PAINEL_SEM_ANUNCIOS '+/Nenhum anúncio vigente neste momento/.test(await after.text()));
            await counts('DEPOIS');
           }finally{await call('/admin/logout',{method:'POST',headers:{origin,cookie,'content-type':'application/x-www-form-urlencoded'},body:''});}
