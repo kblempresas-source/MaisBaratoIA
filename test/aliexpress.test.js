@@ -59,3 +59,15 @@ test('AliExpress: erro da API não derruba o ciclo',async()=>{
  const cycle=await autoAdCycle(f.env,now,async()=>Response.json({error_response:{code:'InvalidApiPath',msg:'x'}}),async()=>{});
  assert.equal(cycle.state,'done');assert.equal(cycle.count,0);assert.equal(cycle.stats.aliexpress.errors,2);assert.equal(cycle.stats.aliexpress.lastError,'aliexpress_InvalidApiPath');
 });
+test('AliExpress: grupos principais com filtro lomadee,magalu,shopee passam a receber AliExpress',async()=>{
+ const f=fixture();activate(f,['casa-utilidades','mundo-pet']);
+ f.sqlite.exec("UPDATE communities SET provider_filter='lomadee,magalu,shopee' WHERE slug='casa-utilidades'");
+ f.sqlite.exec("UPDATE communities SET provider_filter='lomadee' WHERE slug='mundo-pet'");
+ f.sqlite.exec(readFileSync(new URL('../migrations/0034_aliexpress_provider.sql',import.meta.url),'utf8'));
+ const filter=slug=>f.sqlite.prepare('SELECT provider_filter p FROM communities WHERE slug=?').get(slug).p;
+ assert.equal(filter('casa-utilidades'),'aliexpress,lomadee,magalu,shopee');assert.equal(filter('mundo-pet'),'lomadee');
+ assert.equal(f.sqlite.prepare("SELECT COUNT(*) n FROM providers WHERE slug='aliexpress'").get().n,1);
+ const groups=f.sqlite.prepare("SELECT * FROM communities WHERE status='active'").all();
+ const r=await huntAliexpress({env:f.env,groups,remaining:{'casa-utilidades':1},now,fetcher:async()=>Response.json(body([item()]))});
+ assert.deepEqual(r.ads[0]?.groups,['casa-utilidades']);
+});

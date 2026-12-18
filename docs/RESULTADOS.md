@@ -1,4 +1,4 @@
-# Resultados: envios e cliques por grupo, fornecedor e anúncio (0.47.0)
+# Resultados: envios e cliques por grupo, fornecedor e anúncio (0.48.0)
 
 **Onde:** painel `/admin/results` (menu Operação › Resultados), com período Hoje, 7 dias ou 30 dias (dias no horário de MS).
 
@@ -11,7 +11,7 @@
 - Entradas em grupos pela landing continuam em `analytics_daily` (`community_click`, `<grupo>@telegram` para Telegram) e aparecem na tabela Por grupo.
 
 ## Limites
-- Mensagens enviadas antes da 0.47.0 apontam direto para a loja; os cliques delas não são contados (o painel mostra quantos envios estão nessa situação).
+- Mensagens enviadas antes da 0.48.0 apontam direto para a loja; os cliques delas não são contados (o painel mostra quantos envios estão nessa situação).
 - Clique não é venda. Vendas e comissões ficam nos relatórios de cada fornecedor (Lomadee, Magalu, AliExpress).
 - WhatsApp: quando houver transporte, usar `trackedLink(db,origin,ad,grupo,'wa')` de `src/results.js` no envio e `countSend` após sucesso.
 

@@ -3,11 +3,12 @@ import {lomadeeOrganizations,lomadeePriceUnits} from './lomadee-scope.js';
 import {classifyLomadee} from './lomadee-product.js';
 const methods=Object.freeze({
  lomadee:{primary:'API oficial',alternative:'Portal autorizado / importação'},
- shopee:{primary:'Portal assistido (API pendente)',alternative:'API oficial quando liberada'},
+ shopee:{primary:'API oficial de afiliados (liga com SHOPEE_APP_ID e SHOPEE_APP_SECRET)',alternative:'Portal assistido enquanto a chave não sai'},
  'mercado-livre':{primary:'Portal assistido',alternative:'Feed ou exportação autorizada'},
  amazon:{primary:'Portal / SiteStripe quando permitido',alternative:'API ou exportação autorizada'},
  hotmart:{primary:'Portal de afiliados e central digital assistida',alternative:'API oficial conforme permissões da conta'},
- magalu:{primary:'API oficial de links em lote (controle desativado por padrão)',alternative:'Listas oficiais de códigos / portal assistido'}
+ magalu:{primary:'API oficial de links em lote (controle desativado por padrão)',alternative:'Listas oficiais de códigos / portal assistido'},
+ aliexpress:{primary:'API oficial de afiliados (garimpo automático)',alternative:'Portal de afiliados'}
 });
 export const integrationMethods=()=>providerKeys.map(id=>({id,...methods[id]}));
 export function assistedOffer(f,now=new Date()){

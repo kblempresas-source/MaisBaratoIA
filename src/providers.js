@@ -10,12 +10,13 @@ const first=(db,s,...p)=>db.prepare(s).bind(...p).first();
 const all=async(db,s,...p)=>(await db.prepare(s).bind(...p).all()).results;
 const run=(db,s,...p)=>db.prepare(s).bind(...p).run();
 const known=Object.freeze({
- shopee:{mode:'authorized_import',docs:'https://affiliate.shopee.com.br/',note:'API de afiliados depende da elegibilidade e do esquema oficial da conta.'},
+ shopee:{mode:'authorized_import',docs:'https://affiliate.shopee.com.br/open_api',note:'Garimpo automático pela API oficial de afiliados (productOfferV2 e generateShortLink) pronto e desligado até cadastrar SHOPEE_APP_ID e SHOPEE_APP_SECRET.'},
  'mercado-livre':{mode:'authorized_import',docs:'https://developers.mercadolivre.com.br/crie-uma-aplicacao-no-mercado-livre',note:'API de afiliados indisponível segundo documentação pública; usar dados e links obtidos pelos meios permitidos.'},
  amazon:{mode:'authorized_import',docs:'https://associados.amazon.com.br/help/operating/policies',note:'Rastreamento de preços exige aprovação específica; não persistir catálogo, usar IA ou publicar sem autorização adequada.'},
  magalu:{mode:'authorized_import',docs:'https://ia.magalu.com.br/static/link.html',note:'API oficial de links testada; entrada de seleções promocionais autorizadas. Não é API de descoberta de catálogo.'},
  hotmart:{mode:'planned_digital',docs:'https://developers.hotmart.com/',note:'Produtos digitais. Central assistida disponível; API e atribuição de afiliado ainda não validadas.'},
- lomadee:{mode:'catalog_api',docs:'https://docs.lomadee.com.br/api-reference/affiliate/products/all',note:'Endpoint oficial de catálogo; requer products:read, condições de retenção e aprovação comercial.'}
+ lomadee:{mode:'catalog_api',docs:'https://docs.lomadee.com.br/api-reference/affiliate/products/all',note:'Endpoint oficial de catálogo; requer products:read, condições de retenção e aprovação comercial.'},
+ aliexpress:{mode:'catalog_api',docs:'https://openservice.aliexpress.com/doc/api.htm',note:'API oficial de afiliados: preço em BRL com envio ao Brasil e link com Tracking ID próprio.'}
 });
 export const providerCapabilities=()=>providerKeys.map(id=>({id,...known[id]}));
 export async function requireHistoryPolicy(db,provider){

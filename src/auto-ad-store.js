@@ -1,6 +1,7 @@
 import {huntMagalu,magaluFeedUrl} from './magalu-auto.js';
 import {huntCatalog} from './auto-hunt.js';
 import {huntAliexpress,aliexpressConfig} from './aliexpress.js';
+import {huntShopee,shopeeConfig} from './shopee.js';
 import {localParts,publicEligible,escapeHtml as e} from './domain.js';
 const all=async(db,s,...p)=>(await db.prepare(s).bind(...p).all()).results;
 const run=(db,s,...p)=>db.prepare(s).bind(...p).run();
@@ -11,7 +12,7 @@ export async function autoAdRows(db,now=new Date()){
  return all(db,'SELECT provider,title,price_cents,reference_cents,groups_json,payload,expires_at FROM auto_ads WHERE expires_at>? ORDER BY created_at DESC,title',now.toISOString());
 }
 export async function autoAdCycle(env,now=new Date(),fetcher=fetch,pause,researchOnly=false,retryEmpty=false,manual=false){
- if(env.APP_ENV!=='production'||env.AUTO_HUNT_ENABLED!=='true'||(!env.LOMADEE_API_KEY&&!aliexpressConfig(env)&&!magaluFeedUrl(env)&&env.MAGALU_RESEARCH_ENABLED!=='true'&&env.MAGALU_RESEARCH_ENABLED!==true))return {state:'disabled',count:0};
+ if(env.APP_ENV!=='production'||env.AUTO_HUNT_ENABLED!=='true'||(!env.LOMADEE_API_KEY&&!aliexpressConfig(env)&&!shopeeConfig(env)&&!magaluFeedUrl(env)&&env.MAGALU_RESEARCH_ENABLED!=='true'&&env.MAGALU_RESEARCH_ENABLED!==true))return {state:'disabled',count:0};
  const db=env.DB,at=now.toISOString(),local=localParts(now),day=local.date;
  await db.batch([db.prepare('DELETE FROM auto_ads WHERE expires_at<=?').bind(at),db.prepare('DELETE FROM auto_ad_daily_keys WHERE day<?').bind(day),db.prepare('DELETE FROM magalu_auto_requests WHERE day<?').bind(day),db.prepare('DELETE FROM auto_ad_runs WHERE started_at<?').bind(new Date(now.getTime()-86400000).toISOString())]);
  // Ads only: no legacy history, automated posting or AI policy activation.
@@ -40,11 +41,13 @@ export async function autoAdCycle(env,now=new Date(),fetcher=fetch,pause,researc
   const pageNo=1+Math.floor(local.minute/120)%3,priorHashes=new Set(prior.map(r=>r.product_hash));
   // Magalu first: its research window is short and its link request is reserved, so it must not lose quota to Lomadee.
   const magalu=await huntMagalu({env,groups,remaining,now,fetcher,limit:6,isExcluded:async code=>priorHashes.has(await hash('magalu|'+code)),reserve:async code=>{const digest=await hash('magalu|'+code);const lock=await run(db,'INSERT OR IGNORE INTO magalu_auto_requests(day,code_hash,requested_at) VALUES(?,?,?)',day,digest,at);return lock.meta.changes===1;}}).catch(providerFailure);
+  // Shopee right after Magalu (titular 18/12: Shopee is the main focus), ahead of Lomadee and AliExpress for the group quotas.
+  const shopee=!researchOnly?await huntShopee({env,groups,remaining,now,fetcher,limit:6,isExcluded:async code=>priorHashes.has(await hash('shopee|'+code))}).catch(providerFailure):{ads:[],stats:{state:'not_scheduled'}};
   const result=!researchOnly&&env.LOMADEE_API_KEY?await huntCatalog({key:env.LOMADEE_API_KEY,brands,groups,limit:6,now,fetcher,...(pause?{pause}:{}),pageNo,pages:[1,2,3],excluded:stable,remaining,isExcluded:async u=>priorHashes.has(await hash('lomadee|'+u)),renew:async u=>priorGroups.get(await hash('lomadee|'+u))||null,renewLimit:30}).catch(providerFailure):{ads:[],stats:{state:researchOnly?'not_scheduled':'disabled'}};
   // AliExpress after Lomadee: covers the segments Lomadee cannot reach, with the quota that is left.
   const ali=!researchOnly?await huntAliexpress({env,groups,remaining,now,fetcher,limit:6,isExcluded:async code=>priorHashes.has(await hash('aliexpress|'+code))}).catch(providerFailure):{ads:[],stats:{state:'not_scheduled'}};
   let count=0,renewed=0;
-  for(const ad of [...magalu.ads,...result.ads,...ali.ads]){
+  for(const ad of [...magalu.ads,...shopee.ads,...result.ads,...ali.ads]){
    const digest=await hash(ad.provider+'|'+(ad.code||ad.url)),id=crypto.randomUUID(),g=JSON.stringify(ad.groups);
    const insert=db.prepare('INSERT INTO auto_ads(id,provider,product_hash,title,source_url,price_cents,reference_cents,groups_json,payload,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(id,ad.provider,digest,ad.title,ad.url,ad.price,ad.reference,g,ad.draft,ad.checkedAt,ad.expiry);
    if(ad.renewal){
@@ -56,12 +59,12 @@ export async function autoAdCycle(env,now=new Date(),fetcher=fetch,pause,researc
    const res=await db.batch([db.prepare('INSERT OR IGNORE INTO auto_ad_daily_keys(day,product_hash,groups_json) VALUES(?,?,?)').bind(day,digest,g),db.prepare("INSERT INTO auto_ads(id,provider,product_hash,title,source_url,price_cents,reference_cents,groups_json,payload,created_at,expires_at) SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE changes()=1").bind(id,ad.provider,digest,ad.title,ad.url,ad.price,ad.reference,g,ad.draft,ad.checkedAt,ad.expiry)]);
    count+=res[1].meta.changes;
   }
-  const stats={eligibleGroups:groups.length,eligibleBrands:brands.length,openSlots:Object.values(remaining).reduce((a,b)=>a+b,0),renewed,lomadee:result.stats,magalu:magalu.stats,aliexpress:ali.stats};
+  const stats={eligibleGroups:groups.length,eligibleBrands:brands.length,openSlots:Object.values(remaining).reduce((a,b)=>a+b,0),renewed,lomadee:result.stats,magalu:magalu.stats,shopee:shopee.stats,aliexpress:ali.stats};
   await run(db,"UPDATE auto_ad_runs SET state='done',count=?,stats=? WHERE slot=?",count,JSON.stringify(stats),slot);
   return {state:'done',count,stats};
  }catch(err){await run(db,"UPDATE auto_ad_runs SET state='failed',stats=? WHERE slot=?",JSON.stringify({error:err?.name||'Error'}),slot);return {state:'failed',count:0};}
 }
-export function autoAdPanel(rows,groups,enabled,magaluEnabled=false){
+export function autoAdPanel(rows,groups,enabled,magaluEnabled=false,suppliers=null){
  const names=new Map(groups.map(g=>[g.slug,g.name]));
- return '<section class="card"><h2>Anúncios preparados automaticamente</h2><p>'+ (enabled?'Garimpo automático ativo: catálogo e links próprios; envio desativado.':'Garimpo automático desativado neste ambiente.')+'</p><p>Referência declarada no catálogo, não histórico comprovado. Validade interna de até duas horas; confira as condições na loja.</p><p>Magalu: '+(magaluEnabled?'pesquisa web ou fonte autorizada configurada; processamento automático':'aguardando fonte autorizada com disponibilidade; links em lote disponíveis na central Magalu')+'.</p>'+(enabled?'<form method="post" action="/admin/daily-desk"><input type="hidden" name="mode" value="auto"><button>Executar ciclo automático</button></form>':'')+''+rows.map(r=>'<article class="card"><h3>'+e(r.title)+'</h3><p>'+e(r.provider||'')+' · '+e(JSON.parse(r.groups_json).map(s=>names.get(s)||s).join(' · '))+'</p><textarea readonly rows="10">'+e(r.payload)+'</textarea><p>Validade interna: '+e(r.expires_at)+'</p></article>').join('')+(rows.length?'':'<p>Nenhum anúncio vigente neste momento.</p>')+'</section>';
+ return '<section class="card"><h2>Anúncios preparados automaticamente</h2><p>'+ (enabled?'Garimpo automático ativo: catálogo e links próprios; envio desativado.':'Garimpo automático desativado neste ambiente.')+'</p><p>Referência declarada no catálogo, não histórico comprovado. Validade interna de até duas horas; confira as condições na loja.</p><p>Magalu: '+(magaluEnabled?'pesquisa web ou fonte autorizada configurada; processamento automático':'aguardando fonte autorizada com disponibilidade; links em lote disponíveis na central Magalu')+'.</p>'+(suppliers?'<p>Shopee: '+(suppliers.shopee?'ligada (API oficial de afiliados)':'desligada, aguardando as chaves da API')+' · AliExpress: '+(suppliers.aliexpress?'ligado (API oficial de afiliados)':'desligado, aguardando as chaves da API')+'.</p>':'')+(enabled?'<form method="post" action="/admin/daily-desk"><input type="hidden" name="mode" value="auto"><button>Executar ciclo automático</button></form>':'')+''+rows.map(r=>'<article class="card"><h3>'+e(r.title)+'</h3><p>'+e(r.provider||'')+' · '+e(JSON.parse(r.groups_json).map(s=>names.get(s)||s).join(' · '))+'</p><textarea readonly rows="10">'+e(r.payload)+'</textarea><p>Validade interna: '+e(r.expires_at)+'</p></article>').join('')+(rows.length?'':'<p>Nenhum anúncio vigente neste momento.</p>')+'</section>';
 }
