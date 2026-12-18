@@ -73,3 +73,15 @@ test('convite do grupo mapeado vira botão da landing',async()=>{
  assert.equal(await telegramInvite(f.env,'-10012345',t.fetcher),'https://t.me/+AbCdEfGhIjK123');
  assert.equal(f.sqlite.prepare("SELECT telegram_url FROM communities WHERE slug='casa-utilidades'").get().telegram_url,'https://t.me/+AbCdEfGhIjK123');
 });
+test('mensagem limpa com preço, desconto e botão; variações da mesma família não repetem no grupo',async()=>{
+ const {telegramMessage,productFamily}=await import('../src/telegram.js');
+ const m=telegramMessage({title:'Bandeja <Atina>',source_url:'https://www.brinox.com.br/bandeja/p',price_cents:7367,reference_cents:11999,payload:'x\nhttps://lmdee.link/deep/c?url=y'});
+ assert.match(m.text,/<b>Bandeja &lt;Atina&gt;<\/b>/);assert.match(m.text,/39% OFF/);assert.match(m.text,/Brinox/);assert.doesNotMatch(m.text,/Atenção|histórico|CEP/);
+ assert.equal(m.reply_markup.inline_keyboard[0][0].url,'https://lmdee.link/deep/c?url=y');assert.equal(m.parse_mode,'HTML');
+ assert.equal(productFamily('Porta Perfume com Boneca Cloe Love'),productFamily('Porta Perfume com Boneca Fairy Garden'));
+ const f=fixture();f.sqlite.exec("UPDATE communities SET status='active',invite_verified=1,admins_confirmed=1,invite_url='https://chat.whatsapp.com/abcdefghijk123' WHERE slug='mundo-infantil'");
+ f.sqlite.exec("INSERT INTO telegram_chats(chat_id,title,type,community_slug,enabled,seen_at,updated_at) VALUES('-10067890','Infantil','supergroup','mundo-infantil',1,'x','x')");
+ for(const [id,n] of [['b1','Fairy Garden'],['b2','Cloe Love'],['b3','Cherrie']])f.sqlite.exec("INSERT INTO auto_ads(id,provider,product_hash,title,source_url,price_cents,reference_cents,groups_json,payload,created_at,expires_at) VALUES('"+id+"','lomadee','"+id+"','Porta Perfume com Boneca "+n+"','https://www.toymania.com.br/x/p',5999,13999,'[\"mundo-infantil\"]','x\nhttps://lmdee.link/"+id+"','2026-12-18T13:50:00Z','2026-12-18T15:50:00Z')");
+ const t=fakeTelegram();assert.equal((await telegramDispatch(f.env,now,t.fetcher,async()=>{})).sent,1);
+ assert.equal((await telegramDispatch(f.env,now,t.fetcher,async()=>{})).sent,0);
+});

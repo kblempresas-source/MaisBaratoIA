@@ -78,3 +78,4 @@ D19: Worker/D1 únicos em produção, login simples; documentação portável pa
 
 ## Atualização 18/12/2026 — Telegram
 D20: titular autorizou o Telegram como canal de distribuição com **envio automático** dos mesmos anúncios do garimpo, via Bot API oficial, em grupos/canais próprios onde o bot é administrador. Substitui, só para o Telegram, as restrições anteriores "WhatsApp único canal" e "nenhum envio deve ser ativado". WhatsApp segue sem envio automático. Coleta/scraping de canais de terceiros no Telegram continua proibida. Detalhes em [TELEGRAM.md](TELEGRAM.md).
+D21 (18/12): anúncios automáticos sem ressalvas defensivas; texto = título, preço de/por com % OFF, "Publicidade · Link de afiliado" e link. Telegram não repete variações quase iguais do mesmo produto no mesmo grupo e dia.
