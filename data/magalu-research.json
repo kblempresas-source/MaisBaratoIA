@@ -1,1 +1,18 @@
-{"items":[]}
+{
+  "items": [
+    {
+      "code": "eddc5790kd",
+      "source_url": "https://www.magazineluiza.com.br/multimidia-pioneer-dmh145br-bluetooth-espelhamento-android-tv-digital-camera-re/p/eddc5790kd/au/aucm/?seller_id=carrosomshop",
+      "price_cents": 114210,
+      "reference_cents": 134900,
+      "seller_id": "carrosomshop",
+      "seller_name": "Carrosom Shop",
+      "purchase_button_seen": true,
+      "page_indexed_today": true,
+      "coupon_required": false,
+      "condition": "new",
+      "payment_terms": "Pix",
+      "checked_at": "2026-12-18T16:00:00Z"
+    }
+  ]
+}
