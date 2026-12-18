@@ -1,32 +1,3 @@
 {
-  "items": [
-    {
-      "code": "kk4h060416",
-      "source_url": "https://www.magazineluiza.com.br/panela-de-pressao-eletrica-philco-5l-9-funcoes-pppe05b/p/kk4h060416/ep/eppe/?seller_id=philcooficial",
-      "price_cents": 31491,
-      "reference_cents": 46990,
-      "seller_id": "philcooficial",
-      "seller_name": "Philco Oficial",
-      "purchase_button_seen": true,
-      "page_indexed_today": true,
-      "coupon_required": false,
-      "condition": "new",
-      "payment_terms": "Pix",
-      "checked_at": "2026-12-18T17:58:15Z"
-    },
-    {
-      "code": "238371900",
-      "source_url": "https://www.magazineluiza.com.br/blocos-de-montar-mega-bloks-bolsa-de-construcao-mattel-60-pecas/p/238371900/br/blmo/?seller_id=magazineluiza",
-      "price_cents": 7349,
-      "reference_cents": 13779,
-      "seller_id": "magazineluiza",
-      "seller_name": "Magalu",
-      "purchase_button_seen": true,
-      "page_indexed_today": true,
-      "coupon_required": false,
-      "condition": "new",
-      "payment_terms": "Pix",
-      "checked_at": "2026-12-18T17:58:15Z"
-    }
-  ]
+  "items": []
 }
