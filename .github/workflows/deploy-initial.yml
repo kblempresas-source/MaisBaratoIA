@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Testes essenciais (0.46.0 — AliExpress como fornecedor de anúncios)
+      - name: Testes essenciais (0.46.1 — AliExpress liberado nos grupos principais)
         run: npm run check && npm test
       - name: Validar runtime local antes da migração remota
         env:

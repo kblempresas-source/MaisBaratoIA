@@ -24,7 +24,7 @@ export function telegramUrl(value){
  if(!/^\/(?:\+[A-Za-z0-9_-]{10,64}|joinchat\/[A-Za-z0-9_-]{10,64}|[A-Za-z][A-Za-z0-9_]{4,31})$/.test(u.pathname))return null;return 'https://t.me'+u.pathname;}catch{return null;}
 }
 export function publicEligible(c){return c.status==='active'&&c.invite_verified===1&&c.admins_confirmed===1&&Boolean(inviteUrl(c.invite_url));}
-export const providerKeys=['shopee','mercado-livre','amazon','magalu','lomadee','hotmart'];
+export const providerKeys=['shopee','mercado-livre','amazon','magalu','lomadee','hotmart','aliexpress'];
 export function optionalText(value,max,label){return textField(value??'',0,max,label);}
 export function listField(value,max,label){
  const raw=optionalText(value,max,label);
