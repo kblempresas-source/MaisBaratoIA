@@ -3,7 +3,7 @@
 import {autoAdCycle} from './auto-ad-store.js';
 import {telegramDispatch} from './telegram.js';
 export const CHANNELS=[
- {key:'telegram',name:'Telegram',send:(env,now,fetcher)=>telegramDispatch(env,now,fetcher,undefined,20,true)},
+ {key:'telegram',name:'Telegram',send:(env,now,fetcher)=>telegramDispatch(env,now,fetcher,undefined,20,true,1)},
  {key:'whatsapp',name:'WhatsApp',send:async()=>({state:'not_available'})}
 ];
 const label={done:'ok',disabled:'desligado',not_available:'transporte ainda não ativo',no_destinations:'sem destinos ativos',quiet_hours:'fora do horário',already_run:'já executado neste minuto',failed:'falhou'};
@@ -18,4 +18,4 @@ export function distributionSummary({cycle,sent},channels=CHANNELS){
  for(const c of channels){const r=sent[c.key]||{};parts.push(c.name+': '+(label[r.state]||r.state)+(r.state==='done'?' · enviados '+r.sent+(r.failed?' · falhas '+r.failed:''):''));}
  return parts.join(' — ');
 }
-export const sendNowForm='<form method="post" action="/admin/send-now" class="send-now"><button>Enviar anúncios agora</button><p class="muted">Garimpa Magalu e Lomadee e envia na hora para todos os canais ativos (Telegram; WhatsApp quando o envio estiver ligado), a qualquer horário. Respeita o limite diário por grupo e não repete produtos. Pode levar até 2 minutos.</p></form>';
+export const sendNowForm='<form method="post" action="/admin/send-now" class="send-now"><button>Enviar anúncios agora</button><p class="muted">Garimpa Magalu e Lomadee e envia na hora para todos os canais ativos (Telegram; WhatsApp quando o envio estiver ligado), a qualquer horário. Cada clique gera e envia no máximo 1 anúncio novo por grupo, fora do limite diário, sem repetir produtos do dia. Pode levar até 2 minutos.</p></form>';

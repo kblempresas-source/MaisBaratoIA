@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Testes essenciais (0.45.6 — botão manual sem limite da cota diária)
+      - name: Testes essenciais (0.45.7 — botão manual com 1 anúncio por grupo por clique)
         run: npm run check && npm test
       - name: Validar runtime local antes da migração remota
         env:

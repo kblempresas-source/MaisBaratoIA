@@ -89,7 +89,7 @@ export function telegramMessage(ad){
 }
 // Sends every current auto ad to the Telegram chats mapped to its communities, once per product, chat and day.
 // Renewals of the same product keep the same hash and are not resent. Ambiguous failures are never retried (no duplicates).
-export async function telegramDispatch(env,now=new Date(),fetcher=fetch,pause=sleep,max=20,force=false){
+export async function telegramDispatch(env,now=new Date(),fetcher=fetch,pause=sleep,max=20,force=false,perChat=Infinity){
  if(env.APP_ENV!=='production'||!telegramToken(env)||env.TELEGRAM_ENABLED==='false')return {state:'disabled',sent:0};
  const local=localParts(now);if(!force&&(local.minute<QUIET.start||local.minute>=QUIET.end))return {state:'quiet_hours',sent:0};
  const db=env.DB,at=now.toISOString(),day=local.date;
@@ -98,13 +98,15 @@ export async function telegramDispatch(env,now=new Date(),fetcher=fetch,pause=sl
  if(!chats.length)return {state:'no_destinations',sent:0};
  await run(db,'DELETE FROM telegram_sends WHERE created_at<?',new Date(now.getTime()-7*86400000).toISOString());
  // Only ads with at least 10 minutes of validity left: the price was re-checked recently.
- const ads=await all(db,'SELECT product_hash,title,source_url,price_cents,reference_cents,groups_json,payload FROM auto_ads WHERE expires_at>? ORDER BY created_at,title',new Date(now.getTime()+600000).toISOString());
- let sent=0,failed=0,retry=0,attempts=0;
+ const ads=await all(db,'SELECT product_hash,title,source_url,price_cents,reference_cents,groups_json,payload FROM auto_ads WHERE expires_at>? ORDER BY created_at'+(Number.isFinite(perChat)?' DESC':'')+',title',new Date(now.getTime()+600000).toISOString());
+ let sent=0,failed=0,retry=0,attempts=0;const perChatSent=new Map();
  outer:for(const ad of ads){
   let groups;try{groups=JSON.parse(ad.groups_json);}catch{continue;}
   for(const c of chats){
    if(!groups.includes(c.community_slug))continue;
    if(attempts>=max)break outer;
+   // Manual button: at most `perChat` ads per chat per press, newest first.
+   if((perChatSent.get(c.chat_id)||0)>=perChat)continue;
    // One product per family, chat and day: near-identical variants (e.g. same doll line in other colors) are not posted in a row.
    const family=productFamily(ad.title);
    if(family&&await db.prepare("SELECT 1 FROM telegram_sends WHERE day=? AND chat_id=? AND family=? AND product_hash<>? AND state IN ('sending','sent') LIMIT 1").bind(day,c.chat_id,family,ad.product_hash).first())continue;
@@ -114,7 +116,7 @@ export async function telegramDispatch(env,now=new Date(),fetcher=fetch,pause=sl
    if(attempts++)await pause(1100);
    try{
     const msg=await callTelegram(env,'sendMessage',{chat_id:c.chat_id,...message},fetcher);
-    await run(db,"UPDATE telegram_sends SET state='sent',message_id=? WHERE day=? AND product_hash=? AND chat_id=?",msg?.message_id??null,day,ad.product_hash,c.chat_id);sent++;
+    await run(db,"UPDATE telegram_sends SET state='sent',message_id=? WHERE day=? AND product_hash=? AND chat_id=?",msg?.message_id??null,day,ad.product_hash,c.chat_id);sent++;perChatSent.set(c.chat_id,(perChatSent.get(c.chat_id)||0)+1);
    }catch(err){
     // 429: Telegram did not deliver; release the lock for the next cycle and stop this one.
     if(err.code===429){await run(db,'DELETE FROM telegram_sends WHERE day=? AND product_hash=? AND chat_id=?',day,ad.product_hash,c.chat_id);retry++;break outer;}

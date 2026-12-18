@@ -691,4 +691,5 @@ test('botão manual ignora a cota diária, sem repetir produto do dia',async()=>
  // Cron respects the quota; the manual button adds the next product anyway.
  const m=await autoAdCycle(env,new Date(now.getTime()+60000),fake,async()=>{},false,false,true);
  assert.equal(m.count,1);assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM auto_ad_daily_keys').get().n,2);
+ assert.equal(m.stats.openSlots,0);
 });

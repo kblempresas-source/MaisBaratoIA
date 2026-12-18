@@ -100,3 +100,12 @@ test('envio geral roda garimpo e todos os canais, inclusive WhatsApp quando exis
  assert.deepEqual(calls,['tg','wa']);assert.equal(r.cycle.state,'disabled');
  const s=distributionSummary(r,channels);assert.match(s,/Telegram: ok · enviados 2/);assert.match(s,/WhatsApp: transporte ainda não ativo/);
 });
+test('botão manual: no máximo 1 anúncio por grupo a cada clique, o mais novo primeiro',async()=>{
+ const f=fixture();seed(f);const t=fakeTelegram();
+ f.sqlite.exec("UPDATE communities SET status='active',invite_verified=1,admins_confirmed=1,invite_url='https://chat.whatsapp.com/abcdefghijk123' WHERE slug='casa-utilidades'");
+ f.sqlite.exec("INSERT INTO auto_ads(id,provider,product_hash,title,source_url,price_cents,reference_cents,groups_json,payload,created_at,expires_at) VALUES('a9','lomadee','h9','Frigideira','https://x.test/f',3000,6000,'[\"casa-utilidades\"]','Frigideira\nhttps://lmdee.link/deep/c?url=f','2026-12-18T13:55:00Z','2026-12-18T15:55:00Z')");
+ const r=await telegramDispatch(f.env,now,t.fetcher,async()=>{},20,true,1);
+ assert.equal(r.sent,1);assert.equal(t.calls.length,1);assert.match(t.calls[0].body.text,/Frigideira/);
+ const r2=await telegramDispatch(f.env,new Date(now.getTime()+60000),t.fetcher,async()=>{},20,true,1);
+ assert.equal(r2.sent,1);assert.match(t.calls[1].body.text,/Panela/);
+});
