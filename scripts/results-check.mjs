@@ -8,7 +8,7 @@ log('ORIGEM_PUBLICA',await q("SELECT public_origin,published FROM site_settings 
 log('LANDING_30D',await q("SELECT event,community_slug,SUM(count) n FROM analytics_daily WHERE day>=date('now','-29 days') GROUP BY event,community_slug ORDER BY event,n DESC"));
 log('ENVIOS_POR_GRUPO',await q("SELECT t.community_slug,s.state,COUNT(*) n FROM telegram_sends s LEFT JOIN telegram_chats t ON t.chat_id=s.chat_id GROUP BY t.community_slug,s.state"));
 log('LINKS_RASTREADOS',await q("SELECT COUNT(*) n FROM ad_links"));
-log('CLIQUES_ANUNCIOS',await q("SELECT c.day,c.community_slug,c.channel,l.provider,l.title,c.count FROM ad_clicks_daily c LEFT JOIN ad_links l ON l.code=c.code ORDER BY c.day DESC,c.count DESC LIMIT 50"));
+log('CLIQUES_ANUNCIOS',await q("SELECT c.day,c.community_slug,c.channel,l.provider,l.title,c.sends,c.clicks FROM ad_stats_daily c LEFT JOIN ad_links l ON l.code=c.code ORDER BY c.day DESC,c.clicks DESC LIMIT 50"));
 log('MIGRACOES',await q("SELECT name FROM d1_migrations ORDER BY id DESC LIMIT 3"));
 // Produção: versão, redirecionamento /o/ (HEAD não conta clique) e painel logado.
 const site='https://maisbarato-ia.kbl-empresas.workers.dev';
