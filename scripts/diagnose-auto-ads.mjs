@@ -40,7 +40,8 @@ for(const b of usable){
  const chm=channelMatch(brand,channel);
  const info={name:b.name,unitHypothesis:b.unit_hypothesis,allowlist:allowed,brandStatus:br.status,complementary:complementaryBrand(brand),idOk:brand?.id===b.organization_id,channelMatches:chm.length,shortUrlsOk:chm.some(x=>Array.isArray(x.shortUrls)&&x.shortUrls.length&&!String(x.message??'').trim()),site:brand?.site};
  await sleep(6500);
- for(const page of [pageNo]){
+ for(const page of (e.MB_AUDIT==='1'?[1,2,3]:[pageNo])){
+  if(e.MB_AUDIT==='1'&&!['Brinox','Candide','Toymania'].includes(b.name))break;
   const pr=await get('/affiliate/products?organizationIds='+b.organization_id+'&isAvailable=true&limit=50&page='+page);
   const data=pr.body?.data||[];
   const reasons={};const inc=k=>reasons[k]=(reasons[k]||0)+1;
@@ -60,7 +61,8 @@ for(const b of usable){
   const base=siteHost.replace(/^www\./,'');
   if(!hosts[b.name])hosts[b.name]=Object.keys(hostsSeen).filter(h=>h===base||h==='www.'+base);
   const cands=catalogOpportunities(pr.body,b);
-  const adResults=cands.slice(0,4).map(c=>{const link=deepLink(channel,c.url,c.merchant);const ad=link&&makeAd({...c,expiry:new Date(now.getTime()+7200000).toISOString(),terms:'diag',link},groups,now);return {title:c.title.slice(0,60),price:c.price,ref:c.reference,cat:c.category,seg:c.category_segment,src:c.category_source,link:Boolean(link),groups:ad?ad.groups:null};});
+  const adResults0=cands.slice(0,e.MB_AUDIT==='1'?50:4).map(c=>{const link=deepLink(channel,c.url,c.merchant);const ad=link&&makeAd({...c,expiry:new Date(now.getTime()+7200000).toISOString(),terms:'diag',link},groups,now);return {title:c.title.slice(0,60),price:c.price,ref:c.reference,cat:c.category,seg:c.category_segment,src:c.category_source,link:Boolean(link),groups:ad?ad.groups:null};});
+  const adResults=e.MB_AUDIT==='1'?adResults0.map(x=>x.title+' => '+(x.groups||[]).join(',')+' ['+x.seg+'/'+x.src+'] R$'+x.price/100):adResults0;
   log('LOMADEE_MARCA',{...info,page,productsStatus:pr.status,examined:data.length,hosts:hostsSeen,reasons,candidates:cands.length,allowHosts:hosts[b.name],ads:adResults});
   // Sample of unclassified items with real discount, to see taxonomy gaps.
   log('LOMADEE_AMOSTRA',data.slice(0,10).map(p=>({n:String(p.name).slice(0,60),cats:(p.options?.[0]?.categories||[]).slice(0,3),price:p.options?.[0]?.pricing?.[0]?.price,list:p.options?.[0]?.pricing?.[0]?.listPrice})));
