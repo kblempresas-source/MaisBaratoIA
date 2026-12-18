@@ -648,3 +648,10 @@ test('ciclo automático: Magalu reservado recebe a cota antes da Lomadee',async(
  const x=await autoAdCycle(env,now,fake,async()=>{});
  assert.equal(x.count,1);assert.equal((await autoAdRows(f.env.DB,now))[0].provider,'magalu');assert.equal(x.stats.lomadee.quotaFull,1);
 });
+test('classificação por grupo: colecionáveis adultos fora do infantil e brinquedo fora de casa',async()=>{
+ const {classifyLomadee}=await import('../src/lomadee-product.js');
+ assert.equal(classifyLomadee('Boneco Funko Pop! John Wick 4 - Winston',[]).segment,'colecionaveis');
+ assert.equal(classifyLomadee('Mesa de Água Árvore Divertida - Xalingo',[]).segment,'mundo-infantil');
+ assert.equal(classifyLomadee('Pelúcia Tartarugas Ninjas - Donatello',[]).segment,'mundo-infantil');
+ assert.equal(classifyLomadee('Escorredor de Louças Brinox Suprema 16 Pratos',[]).segment,'casa-utilidades');
+});
