@@ -89,9 +89,9 @@ export function telegramMessage(ad){
 }
 // Sends every current auto ad to the Telegram chats mapped to its communities, once per product, chat and day.
 // Renewals of the same product keep the same hash and are not resent. Ambiguous failures are never retried (no duplicates).
-export async function telegramDispatch(env,now=new Date(),fetcher=fetch,pause=sleep,max=20){
+export async function telegramDispatch(env,now=new Date(),fetcher=fetch,pause=sleep,max=20,force=false){
  if(env.APP_ENV!=='production'||!telegramToken(env)||env.TELEGRAM_ENABLED==='false')return {state:'disabled',sent:0};
- const local=localParts(now);if(local.minute<QUIET.start||local.minute>=QUIET.end)return {state:'quiet_hours',sent:0};
+ const local=localParts(now);if(!force&&(local.minute<QUIET.start||local.minute>=QUIET.end))return {state:'quiet_hours',sent:0};
  const db=env.DB,at=now.toISOString(),day=local.date;
  // Each chat receives only ads whose matched communities (category filters applied by the hunt) include its own community, and only while that community is active.
  const chats=await all(db,"SELECT t.chat_id,t.community_slug FROM telegram_chats t JOIN communities c ON c.slug=t.community_slug WHERE t.enabled=1 AND c.status='active' ORDER BY t.chat_id");
@@ -141,7 +141,8 @@ export function telegramPage(d,message=''){
   +'<section class="card"><h2>Situação</h2><p>Bot: '+(d.configured?'token configurado':'<strong>token ausente</strong> (secret TELEGRAM_BOT_TOKEN no GitHub e novo deploy)')+'. Envio automático: '+(d.configured&&d.active?'ativo a cada 15 min, das 7h às 22h (horário de MS), para destinos marcados':'desativado')+'.</p><p>Cada anúncio vigente em <a href="/admin/daily-desk">Preparar ofertas</a> é enviado uma vez por dia a cada grupo ou canal do Telegram ligado à mesma comunidade. Renovações de preço do mesmo produto não geram nova mensagem.</p>'
   +'<form method="post" action="/admin/telegram"><input type="hidden" name="action" value="detect"><button'+(d.configured?'':' disabled')+'>Detectar grupos e canais do bot</button></form>'
   +'<form method="post" action="/admin/telegram"><input type="hidden" name="action" value="add"><label>Adicionar por id ou @canal<input name="chat_id" placeholder="-1001234567890 ou @meucanal" maxlength="40"></label><button'+(d.configured?'':' disabled')+'>Adicionar</button></form>'
-  +'<form method="post" action="/admin/telegram"><input type="hidden" name="action" value="send"><button'+(d.configured&&d.active?'':' disabled')+'>Enviar anúncios pendentes agora</button></form></section>'
+  +'<form method="post" action="/admin/telegram"><input type="hidden" name="action" value="run-now"><button'+(d.configured&&d.active?'':' disabled')+'>Enviar anúncios agora (garimpar e enviar, fora do horário)</button></form>'
+  +'<form method="post" action="/admin/telegram"><input type="hidden" name="action" value="send"><button'+(d.configured&&d.active?'':' disabled')+'>Só enviar os anúncios pendentes</button></form><p>"Enviar anúncios agora" roda o garimpo completo (Magalu e Lomadee) e envia na hora, a qualquer horário. Continua respeitando o limite diário de novos anúncios por grupo e não repete produtos já enviados. Pode levar até 2 minutos.</p></section>'
   +'<section><h2>Destinos</h2>'+(rows||'<p>Nenhum grupo ou canal detectado. Adicione o bot como administrador e clique em Detectar.</p>')+'</section>'
   +'<section class="card"><h2>Landing: botão Telegram por comunidade</h2><p>Comunidades ativas mostram o botão "Entrar no Telegram" quando têm convite. Preencha pelo botão acima ou no campo Convite Telegram da comunidade em <a href="/admin#comunidades">Comunidades</a>.</p><ul>'+d.communities.filter(c=>c.status==='active').map(c=>'<li>'+e(c.name)+': '+(c.telegram_url?'convite cadastrado ('+e(c.telegram_url)+')':'<strong>sem convite</strong>')+'</li>').join('')+'</ul></section>'
   +'<section class="card"><h2>Últimos envios</h2>'+(sends?'<table><thead><tr><th>Quando (UTC)</th><th>Anúncio</th><th>Destino</th><th>Estado</th></tr></thead><tbody>'+sends+'</tbody></table>':'<p>Nenhum envio registrado.</p>')+'</section>',{admin:true});

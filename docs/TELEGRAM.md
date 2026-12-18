@@ -36,6 +36,9 @@ A [Bot API](https://core.telegram.org/bots/api) é oficial e gratuita. Um bot qu
 - Sem ressalvas defensivas ("Atenção…", "Não é histórico…", "podem mudar"): o titular decidiu que o cliente decide a compra. Mantida só a identificação de publicidade/afiliado. O texto do painel (`auto_ads.payload`, usado no WhatsApp) segue o mesmo padrão: título, "De R$ X por R$ Y (N% OFF)", publicidade e link.
 - Variações quase iguais (mesmas três primeiras palavras significativas do título, ex.: "Porta Perfume com Boneca …" em cores diferentes) vão uma só vez por grupo e dia (`telegram_sends.family`, migração 0033).
 
+## Enviar anúncios agora (0.45.4)
+Botão em `/admin/telegram`: roda o garimpo completo (Magalu e Lomadee) num ciclo manual próprio (`auto_ad_runs.slot = manual:<minuto>`), fora da agenda de 2h e do horário do cron, e em seguida envia ao Telegram ignorando a janela 7h–22h. Continua valendo: limite diário de novos anúncios por grupo (3), chave diária por produto (não repete), uma variação por família e grupo por dia. "Só enviar os anúncios pendentes" apenas envia o que já está vigente, também a qualquer hora.
+
 ## Limites
 - O Telegram recebe apenas anúncios das comunidades elegíveis do garimpo (ativas, com convite e administração confirmados). Mapear um grupo do Telegram para uma comunidade inativa não gera envios.
 - Não há imagem do produto ainda: a mensagem é o mesmo texto do painel, com prévia do link gerada pelo próprio Telegram.

@@ -587,6 +587,8 @@ test('garimpo automático: catálogo, disponibilidade, link próprio sem POST, g
  const cycle=await autoAdCycle(env,now,fake,async()=>{});assert.equal(cycle.count,1);
  assert.equal((await autoAdRows(f.env.DB,now)).length,1);
  assert.equal((await autoAdCycle(env,now,fake,async()=>{})).state,'already_run');
+ // Manual "send now": runs outside the 2h slot but never duplicates the product already announced today.
+ const manual=await autoAdCycle(env,now,fake,async()=>{},false,false,true);assert.equal(manual.state,'done');assert.equal(manual.count,0);assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM auto_ad_daily_keys').get().n,1);
  assert.equal((await autoAdRows(f.env.DB,new Date(now.getTime()+7200000))).length,0);
  const later=new Date(now.getTime()+7200000),renewal=await autoAdCycle(env,later,fake,async()=>{});
  // Same product, same day: no new quota, but the expiring ad is re-issued with the re-checked price and same groups.
