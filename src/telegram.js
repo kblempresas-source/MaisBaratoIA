@@ -2,6 +2,7 @@
 // O bot precisa ser administrador do grupo ou canal. Token só em secret (TELEGRAM_BOT_TOKEN), nunca no D1 ou no Git.
 import {localParts,telegramUrl,escapeHtml as e} from './domain.js';
 import {page} from './views.js';
+import {trackOrigin,trackedLink,countSend,purgeResults} from './results.js';
 const API='https://api.telegram.org';
 const all=async(db,s,...p)=>(await db.prepare(s).bind(...p).all()).results;
 const run=(db,s,...p)=>db.prepare(s).bind(...p).run();
@@ -76,8 +77,10 @@ const money=n=>(n/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})
 const STORES={'toymania.com.br':'Toymania','brinox.com.br':'Brinox','candide.com.br':'Candide','funko.com.br':'Funko','magazineluiza.com.br':'Magalu','magazinevoce.com.br':'Magalu'};
 export function storeName(url){try{const h=new URL(url).hostname.replace(/^www\./,'');return STORES[h]||h;}catch{return '';}}
 // Telegram layout (HTML): title, old/new price, discount, store, short legal notes and a "Ver oferta" button. Link preview shows the product photo above.
-export function telegramMessage(ad){
- const link=(String(ad.payload||'').split('\n').reverse().find(l=>/^https:\/\//.test(l.trim()))||'').trim();
+// `tracked` (our /o/ link) replaces the direct affiliate link so clicks can be counted; the destination is the same.
+export function telegramMessage(ad,tracked=null){
+ const direct=(String(ad.payload||'').split('\n').reverse().find(l=>/^https:\/\//.test(l.trim()))||'').trim();
+ const link=direct&&tracked?tracked:direct;
  if(!link)return null;
  const price=ad.price_cents,ref=ad.reference_cents,pct=ref>price?Math.round((1-price/ref)*100):0,store=storeName(ad.source_url);
  const lines=['<b>'+esc(ad.title)+'</b>',''];
@@ -97,8 +100,10 @@ export async function telegramDispatch(env,now=new Date(),fetcher=fetch,pause=sl
  const chats=await all(db,"SELECT t.chat_id,t.community_slug FROM telegram_chats t JOIN communities c ON c.slug=t.community_slug WHERE t.enabled=1 AND c.status='active' ORDER BY t.chat_id");
  if(!chats.length)return {state:'no_destinations',sent:0};
  await run(db,'DELETE FROM telegram_sends WHERE created_at<?',new Date(now.getTime()-7*86400000).toISOString());
+ await purgeResults(db,now).catch(()=>{});
+ const origin=await trackOrigin(env);
  // Only ads with at least 10 minutes of validity left: the price was re-checked recently.
- const ads=await all(db,'SELECT product_hash,title,source_url,price_cents,reference_cents,groups_json,payload FROM auto_ads WHERE expires_at>? ORDER BY created_at'+(Number.isFinite(perChat)?' DESC':'')+',title',new Date(now.getTime()+600000).toISOString());
+ const ads=await all(db,'SELECT provider,product_hash,title,source_url,price_cents,reference_cents,groups_json,payload FROM auto_ads WHERE expires_at>? ORDER BY created_at'+(Number.isFinite(perChat)?' DESC':'')+',title',new Date(now.getTime()+600000).toISOString());
  let sent=0,failed=0,retry=0,attempts=0;const perChatSent=new Map();
  outer:for(const ad of ads){
   let groups;try{groups=JSON.parse(ad.groups_json);}catch{continue;}
@@ -110,13 +115,15 @@ export async function telegramDispatch(env,now=new Date(),fetcher=fetch,pause=sl
    // One product per family, chat and day: near-identical variants (e.g. same doll line in other colors) are not posted in a row.
    const family=productFamily(ad.title);
    if(family&&await db.prepare("SELECT 1 FROM telegram_sends WHERE day=? AND chat_id=? AND family=? AND product_hash<>? AND state IN ('sending','sent') LIMIT 1").bind(day,c.chat_id,family,ad.product_hash).first())continue;
-   const message=telegramMessage(ad);if(!message)continue;
+   if(!telegramMessage(ad))continue;
    const lock=await run(db,"INSERT OR IGNORE INTO telegram_sends(day,product_hash,chat_id,state,created_at,family) VALUES(?,?,?,'sending',?,?)",day,ad.product_hash,c.chat_id,at,family);
    if(lock.meta.changes!==1)continue;
    if(attempts++)await pause(1100);
    try{
+    // Tracked link per group; if saving it fails the message goes with the direct link (sending matters more than measuring).
+    const message=telegramMessage(ad,await trackedLink(db,origin,ad,c.community_slug,'tg',now).catch(()=>null));
     const msg=await callTelegram(env,'sendMessage',{chat_id:c.chat_id,...message},fetcher);
-    await run(db,"UPDATE telegram_sends SET state='sent',message_id=? WHERE day=? AND product_hash=? AND chat_id=?",msg?.message_id??null,day,ad.product_hash,c.chat_id);sent++;perChatSent.set(c.chat_id,(perChatSent.get(c.chat_id)||0)+1);
+    await run(db,"UPDATE telegram_sends SET state='sent',message_id=? WHERE day=? AND product_hash=? AND chat_id=?",msg?.message_id??null,day,ad.product_hash,c.chat_id);sent++;await countSend(db,ad,c.community_slug,'tg',now).catch(()=>{});perChatSent.set(c.chat_id,(perChatSent.get(c.chat_id)||0)+1);
    }catch(err){
     // 429: Telegram did not deliver; release the lock for the next cycle and stop this one.
     if(err.code===429){await run(db,'DELETE FROM telegram_sends WHERE day=? AND product_hash=? AND chat_id=?',day,ad.product_hash,c.chat_id);retry++;break outer;}

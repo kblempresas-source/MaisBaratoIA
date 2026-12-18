@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Testes essenciais (0.47.0 — Shopee pronta e desligada até as chaves)
+      - name: Testes essenciais (0.48.0 — painel de resultados com cliques por grupo, fornecedor e anúncio)
         run: npm run check && npm test
       - name: Validar runtime local antes da migração remota
         env:

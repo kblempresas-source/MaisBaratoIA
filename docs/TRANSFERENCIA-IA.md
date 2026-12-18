@@ -13,6 +13,8 @@
 **Magalu pausada pelo titular em 18/12 às 10h24 MS:** o motor e o piso de 15%/R$10 ficam como estão. Não investigar nem acionar até o titular retomar.
 **Pendente:** primeiro anúncio Magalu real (pausado); cobertura dos grupos Automotivo, Moda, Esporte, Pet, Premium e Imperdíveis.
 
+**Resultados (18/12, 0.48.0):** painel `/admin/results` com envios e cliques por grupo, fornecedor, anúncio, canal e dia, mais visitas e entradas pela landing. O botão "Ver oferta" do Telegram passa por `/o/<código>` (302 para o mesmo link de afiliado) e conta cliques agregados em `ad_stats_daily` (migração 0035, `src/results.js`). Detalhes e limites em [RESULTADOS.md](RESULTADOS.md). Mensagens anteriores à 0.48.0 não têm clique medido.
+
 **Telegram (18/12, decisão do titular, D20):** envio automático dos mesmos anúncios de `auto_ads` para grupos/canais próprios do Telegram pela Bot API oficial; painel `/admin/telegram`, migração 0031, `src/telegram.js`, guia [TELEGRAM.md](TELEGRAM.md). Ativa só com o secret `TELEGRAM_BOT_TOKEN` e destinos marcados. WhatsApp continua sem envio automático.
 
 **Shopee (18/12, 0.47.0, decisão do titular: maior foco, pelo volume):** integração com a Open API oficial de afiliados pronta e desligada até cadastrar `SHOPEE_APP_ID` e `SHOPEE_APP_SECRET` no GitHub e rodar o deploy. `src/shopee.js`, guia [SHOPEE.md](SHOPEE.md). Roda logo depois da Magalu, antes da Lomadee e do AliExpress. AliExpress (0.46.0, [ALIEXPRESS.md](ALIEXPRESS.md)) também aguarda secrets. Os 9 grupos originais aceitam Shopee e, desde a 0.46.1 (migração 0034), também AliExpress.
