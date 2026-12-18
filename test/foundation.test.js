@@ -702,3 +702,7 @@ test('Magalu: departamento oficial da URL classifica o grupo quando o título n�
  const x=await autoAdCycle(env,now,fake,async()=>{},true);
  assert.equal(x.count,1);const rows=await autoAdRows(f.env.DB,now);assert.equal(rows[0].provider,'magalu');assert.deepEqual(JSON.parse(rows[0].groups_json),['automotivo']);
 });
+test('classificação: brinquedo com palavra de moda no título vai para Infantil',async()=>{
+ const {classifyLomadee}=await import('../src/lomadee-product.js');
+ assert.equal(classifyLomadee('Blocos de Montar Mega Bloks Bolsa de Construção - Mattel 60 Peças',[]).segment,'mundo-infantil');
+});

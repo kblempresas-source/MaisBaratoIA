@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Testes essenciais (0.49.0 — IA Cloudflare confere a categoria antes do envio)
+      - name: Testes essenciais (0.49.1 — departamento Magalu prevalece sobre palavra solta do título)
         run: npm run check && npm test
       - name: Validar runtime local antes da migração remota
         env:

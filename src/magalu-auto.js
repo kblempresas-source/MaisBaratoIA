@@ -59,7 +59,8 @@ export function magaluBatchAds(body,rows,account,groups,remaining,now=new Date()
   if(!price||price.current!==row.price||(row.research&&price.reference!==row.reference)){stats.priceMismatch++;continue;}
   if(!link||magaluCode(dest)!==code||!title||Date.parse(row.expiry)<=now.getTime()||price.reference-price.current<1000||(price.reference-price.current)/price.reference<MAGALU_MIN_PCT){stats.rejected++;continue;}
   const u=new URL(dest),parts=u.pathname.split('/'),dept=parts[parts.indexOf('p')+2],cat=cats[dept];let cl=classifyLomadee(title,cat?[cat]:[]);
-  if(cl&&!cl.segment&&segments[dept])cl={...cl,segment:segments[dept],category_source:'store_category'};
+  // Magalu's official department beats a loose title keyword (e.g. a toy 'bolsa de construção' is not fashion).
+  if(cl&&segments[dept]&&cl.segment!==segments[dept]&&!['colecionaveis','religioso'].includes(cl.segment))cl={...cl,segment:segments[dept],category:cats[dept]||cl.category,category_source:'store_category'};
   // Official department beats a single loose title word (18/12: Mega Bloks "Bolsa de Construção" in Brinquedos went to Moda).
   else if(cl&&cl.segment&&segments[dept]&&cl.segment!==segments[dept])cl={...cl,segment:segments[dept],category_source:'store_category'};
   if(!cl){stats.rejected++;continue;}
