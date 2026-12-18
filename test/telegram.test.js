@@ -24,8 +24,11 @@ function seed(f){
 test('token e ids validados sem expor segredo',()=>{assert.equal(telegramToken({TELEGRAM_BOT_TOKEN:TOKEN}),TOKEN);assert.equal(telegramToken({TELEGRAM_BOT_TOKEN:'abc'}),null);assert.equal(validChatId('-1001234567890'),'-1001234567890');assert.equal(validChatId('@meucanal'),'@meucanal');assert.equal(validChatId('1;DROP'),null);});
 test('envia cada anúncio vigente uma vez por destino ativo e não repete renovação',async()=>{
  const f=fixture();seed(f);const t=fakeTelegram();
+ f.sqlite.exec("UPDATE communities SET status='active',invite_verified=1,admins_confirmed=1,invite_url='https://chat.whatsapp.com/abcdefghijk123' WHERE slug IN ('casa-utilidades','mundo-infantil')");
  const r=await telegramDispatch(f.env,now,t.fetcher,async()=>{});
  assert.deepEqual(r,{state:'done',sent:1,failed:0,retry:0});
+ // Infantil ad never goes to the Casa chat: category routing follows the ad's matched communities.
+ assert.ok(t.calls.every(c=>!/Boneca/.test(c.body.text)));
  assert.equal(t.calls.length,1);assert.equal(t.calls[0].body.chat_id,'-10012345');assert.match(t.calls[0].body.text,/Panela/);
  // Renewal: same product hash, new row.
  f.sqlite.exec("DELETE FROM auto_ads WHERE id='a1';INSERT INTO auto_ads(id,provider,product_hash,title,source_url,price_cents,reference_cents,groups_json,payload,created_at,expires_at) VALUES('a1b','lomadee','h1','Panela','https://x.test/p',4900,9000,'[\"casa-utilidades\"]','Panela nova','2026-12-18T14:00:00Z','2026-12-18T16:00:00Z')");
@@ -41,8 +44,9 @@ test('desativado fora de produção, sem token ou em horário de silêncio',asyn
  assert.equal((await telegramDispatch(f.env,new Date('2026-12-18T03:00:00Z'),t.fetcher)).state,'quiet_hours');
  assert.equal(t.calls.length,0);
 });
+test('comunidade pausada não recebe anúncios no Telegram',async()=>{const f=fixture();seed(f);const t=fakeTelegram();assert.equal((await telegramDispatch(f.env,now,t.fetcher,async()=>{})).state,'no_destinations');assert.equal(t.calls.length,0);});
 test('429 libera nova tentativa; outros erros não repetem',async()=>{
- const f=fixture();seed(f);
+ const f=fixture();seed(f);f.sqlite.exec("UPDATE communities SET status='active',invite_verified=1,admins_confirmed=1,invite_url='https://chat.whatsapp.com/abcdefghijk123' WHERE slug='casa-utilidades'");
  let t=fakeTelegram(()=>({ok:false,error_code:429,description:'Too Many Requests',parameters:{retry_after:5}}));
  assert.equal((await telegramDispatch(f.env,now,t.fetcher,async()=>{})).retry,1);
  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM telegram_sends').get().n,0);

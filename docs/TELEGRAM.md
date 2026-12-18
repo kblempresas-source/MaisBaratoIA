@@ -8,6 +8,7 @@ A [Bot API](https://core.telegram.org/bots/api) é oficial e gratuita. Um bot qu
 ## Como funciona
 - Código: `src/telegram.js`; migração `0031_telegram.sql` (tabelas `telegram_chats` e `telegram_sends`); painel `/admin/telegram`.
 - A cada execução do cron (a cada 15 min, 8h–20h MS), depois do ciclo de anúncios, `telegramDispatch` envia cada anúncio vigente a cada grupo/canal do Telegram ligado à mesma comunidade e marcado como ativo.
+- **Categoria por grupo:** cada grupo/canal do Telegram fica ligado a uma única comunidade e só recebe anúncios cuja lista de comunidades (definida no garimpo por `matchCommunities`, com as categorias incluídas/excluídas, fornecedor e faixa de preço de cada comunidade) inclui essa comunidade. Comunidade pausada não recebe nada. Ex.: anúncio de brinquedo para Mundo Infantil nunca vai ao grupo Casa & Utilidades.
 - Um produto é enviado **uma vez por dia por destino** (chave `dia + product_hash + chat_id`). As renovações de preço do mesmo produto a cada 2h não geram nova mensagem.
 - Só envia anúncios com pelo menos 10 min de validade restante, entre 7h e 22h (horário de MS), no máximo 20 mensagens por execução, com 1,1 s entre mensagens.
 - Erro 429 (limite do Telegram) libera o anúncio para o próximo ciclo. Qualquer outro erro, incluindo tempo esgotado, fica registrado como falha e não é repetido, para nunca duplicar mensagem.

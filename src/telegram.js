@@ -63,7 +63,8 @@ export async function telegramDispatch(env,now=new Date(),fetcher=fetch,pause=sl
  if(env.APP_ENV!=='production'||!telegramToken(env)||env.TELEGRAM_ENABLED==='false')return {state:'disabled',sent:0};
  const local=localParts(now);if(local.minute<QUIET.start||local.minute>=QUIET.end)return {state:'quiet_hours',sent:0};
  const db=env.DB,at=now.toISOString(),day=local.date;
- const chats=await all(db,'SELECT chat_id,community_slug FROM telegram_chats WHERE enabled=1 AND community_slug IS NOT NULL ORDER BY chat_id');
+ // Each chat receives only ads whose matched communities (category filters applied by the hunt) include its own community, and only while that community is active.
+ const chats=await all(db,"SELECT t.chat_id,t.community_slug FROM telegram_chats t JOIN communities c ON c.slug=t.community_slug WHERE t.enabled=1 AND c.status='active' ORDER BY t.chat_id");
  if(!chats.length)return {state:'no_destinations',sent:0};
  await run(db,'DELETE FROM telegram_sends WHERE created_at<?',new Date(now.getTime()-7*86400000).toISOString());
  // Only ads with at least 10 minutes of validity left: the price was re-checked recently.
