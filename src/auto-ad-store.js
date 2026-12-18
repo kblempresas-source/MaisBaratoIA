@@ -30,12 +30,12 @@ export async function autoAdCycle(env,now=new Date(),fetcher=fetch,pause,researc
   const remaining=Object.fromEntries(groups.map(g=>[g.slug,Math.min(3,g.daily_limit)]));
   for(const row of prior){for(const slug of JSON.parse(row.groups_json))remaining[slug]=Math.max(0,(remaining[slug]||0)-1);}
   const priorGroups=new Map(prior.map(r=>[r.product_hash,JSON.parse(r.groups_json)]));
-  // Ads still valid for 30+ minutes are left alone; ads expiring sooner may be renewed with a re-checked price.
-  const stable=new Set(existing.filter(x=>Date.parse(x.expires_at)>now.getTime()+30*60000).map(x=>x.source_url));
+  // Lomadee runs every 2h with a 2h validity: every ad that would lapse before the next cycle is renewed now with a re-checked price.
+  const stable=new Set(existing.filter(x=>Date.parse(x.expires_at)>now.getTime()+135*60000).map(x=>x.source_url));
   const pageNo=1+Math.floor(local.minute/120)%3,priorHashes=new Set(prior.map(r=>r.product_hash));
   // Magalu first: its research window is short and its link request is reserved, so it must not lose quota to Lomadee.
   const magalu=await huntMagalu({env,groups,remaining,now,fetcher,limit:6,isExcluded:async code=>priorHashes.has(await hash('magalu|'+code)),reserve:async code=>{const digest=await hash('magalu|'+code);const lock=await run(db,'INSERT OR IGNORE INTO magalu_auto_requests(day,code_hash,requested_at) VALUES(?,?,?)',day,digest,at);return lock.meta.changes===1;}}).catch(providerFailure);
-  const result=!researchOnly&&env.LOMADEE_API_KEY?await huntCatalog({key:env.LOMADEE_API_KEY,brands,groups,limit:6,now,fetcher,...(pause?{pause}:{}),pageNo,pages:[1,2,3],excluded:stable,remaining,isExcluded:async u=>priorHashes.has(await hash('lomadee|'+u)),renew:async u=>priorGroups.get(await hash('lomadee|'+u))||null}).catch(providerFailure):{ads:[],stats:{state:researchOnly?'not_scheduled':'disabled'}};
+  const result=!researchOnly&&env.LOMADEE_API_KEY?await huntCatalog({key:env.LOMADEE_API_KEY,brands,groups,limit:6,now,fetcher,...(pause?{pause}:{}),pageNo,pages:[1,2,3],excluded:stable,remaining,isExcluded:async u=>priorHashes.has(await hash('lomadee|'+u)),renew:async u=>priorGroups.get(await hash('lomadee|'+u))||null,renewLimit:30}).catch(providerFailure):{ads:[],stats:{state:researchOnly?'not_scheduled':'disabled'}};
   let count=0,renewed=0;
   for(const ad of [...magalu.ads,...result.ads]){
    const digest=await hash(ad.provider+'|'+(ad.code||ad.url)),id=crypto.randomUUID(),g=JSON.stringify(ad.groups);
