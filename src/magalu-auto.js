@@ -44,10 +44,12 @@ export function normalizeMagaluFeed(body,now=new Date()){
  }
  return rows.filter(x=>Date.parse(x.expiry)>now.getTime());
 }
+// Magalu's own department code in the canonical product URL maps to our segment groups when the title alone is not specific.
+const segments={ud:'casa-utilidades',ep:'casa-utilidades',ed:'casa-utilidades',au:'automotivo',es:'esporte-fitness',br:'mundo-infantil',pe:'mundo-pet',md:'moda-estilo'};
 const cats={ud:'Casa',au:'Automotivo',es:'Esporte e Fitness',br:'Infantil',pe:'Pet',md:'Moda',te:'Eletrônicos',fs:'Ferramentas',ep:'Casa',ed:'Casa'};
 export function magaluBatchAds(body,rows,account,groups,remaining,now=new Date(),limit=6){
  if(!Array.isArray(body?.links)||String(body.promoter_id)!==account.promoter||String(body.store_name||'').toLowerCase()!==account.name)throw Error('Resposta de loja divergente');
- const byCode=new Map(rows.map(x=>[x.code,x])),seen=new Set(),ads=[];const stats={received:body.links.length,priceMismatch:0,rejected:0};
+ const byCode=new Map(rows.map(x=>[x.code,x])),seen=new Set(),ads=[];const stats={received:body.links.length,priceMismatch:0,rejected:0,noGroup:0,quotaFull:0};
  for(const x of body.links){
   const code=String(x?.navigation_id||'').toLowerCase(),row=byCode.get(code);
   if(!row||seen.has(code)||body.links.filter(y=>String(y?.navigation_id||'').toLowerCase()===code).length!==1||x.status!=='success'||String(x.promoter_id)!==account.promoter||x.seller_id!==row.sellerId){stats.rejected++;continue;}
@@ -56,12 +58,13 @@ export function magaluBatchAds(body,rows,account,groups,remaining,now=new Date()
   const link=magaluLinkForObservation(x.affiliate_url,dest,code);
   if(!price||price.current!==row.price||(row.research&&price.reference!==row.reference)){stats.priceMismatch++;continue;}
   if(!link||magaluCode(dest)!==code||!title||Date.parse(row.expiry)<=now.getTime()||price.reference-price.current<1000||(price.reference-price.current)/price.reference<MAGALU_MIN_PCT){stats.rejected++;continue;}
-  const u=new URL(dest),parts=u.pathname.split('/'),cat=cats[parts[parts.indexOf('p')+2]],cl=classifyLomadee(title,cat?[cat]:[]);
+  const u=new URL(dest),parts=u.pathname.split('/'),dept=parts[parts.indexOf('p')+2],cat=cats[dept];let cl=classifyLomadee(title,cat?[cat]:[]);
+  if(cl&&!cl.segment&&segments[dept])cl={...cl,segment:segments[dept],category_source:'store_category'};
   if(!cl){stats.rejected++;continue;}
   const ad=makeAd({provider:'magalu',title,merchant:row.seller,url:dest,price:price.current,reference:price.reference,category:cl.category,category_source:cl.category_source,category_original:cl.category_original,category_segment:cl.segment,expiry:row.expiry,terms:'Vendido por '+row.seller+'. '+row.terms+'; preço confirmado na API Magalu. '+(row.research?'Opção de compra exibida na página pesquisada; estoque e entrega por CEP não confirmados.':'Disponibilidade conforme fonte autorizada, sujeita a alteração.'),link,basis:'catalog_reference'},groups,now);
-  if(!ad)continue;
+  if(!ad){stats.noGroup++;continue;}
   if(row.research)ad.draft=ad.draft.replace('Referência informada no catálogo:','Referência anunciada na página da loja:');
-  ad.groups=ad.groups.filter(g=>(remaining[g]??3)>0);if(!ad.groups.length)continue;
+  ad.groups=ad.groups.filter(g=>(remaining[g]??3)>0);if(!ad.groups.length){stats.quotaFull++;continue;}
   for(const g of ad.groups)remaining[g]=(remaining[g]??3)-1;
   ads.push({...ad,code});if(ads.length>=limit)break;
  }

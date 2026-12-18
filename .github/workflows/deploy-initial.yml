@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Testes essenciais (0.48.4 — AliExpress somente produtos enviados do Brasil)
+      - name: Testes essenciais (0.48.5 — Magalu classifica grupo pelo departamento oficial)
         run: npm run check && npm test
       - name: Validar runtime local antes da migração remota
         env:

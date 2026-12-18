@@ -693,3 +693,12 @@ test('botão manual ignora a cota diária, sem repetir produto do dia',async()=>
  assert.equal(m.count,1);assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM auto_ad_daily_keys').get().n,2);
  assert.equal(m.stats.openSlots,0);
 });
+test('Magalu: departamento oficial da URL classifica o grupo quando o título não basta',async()=>{
+ const f=fixture(),now=new Date('2026-12-18T16:15:00Z'),invite='https://chat.whatsapp.com/fixture-only-1234';
+ f.sqlite.prepare("UPDATE communities SET status='active',invite_verified=1,admins_confirmed=1,invite_url=?,provider_filter='magalu',category_include='',min_score=75 WHERE slug IN ('automotivo','casa-utilidades')").run(invite);
+ const dest='https://www.magazineluiza.com.br/multimidia-pioneer-dmh145br/p/eddc5790kd/au/aucm/',item={code:'eddc5790kd',source_url:dest+'?seller_id=carrosomshop',price_cents:114210,reference_cents:134900,seller_id:'carrosomshop',seller_name:'Carrosom Shop',purchase_button_seen:true,page_indexed_today:true,coupon_required:false,condition:'new',payment_terms:'Pix',checked_at:'2026-12-18T16:00:00Z'};
+ const env={...f.env,APP_ENV:'production',AUTO_HUNT_ENABLED:'true',MAGALU_RESEARCH_ENABLED:'true'};
+ const fake=async url=>{if(url.startsWith(researchUrl+'?slot='))return Response.json({items:[item]});if(url.includes('resolve-store'))return Response.json({status:'success',store_name:'in_1589922',promoter_id:'123'});return Response.json({store_name:'in_1589922',promoter_id:'123',links:[{status:'success',navigation_id:'eddc5790kd',promoter_id:'123',seller_id:'carrosomshop',title:'Multimídia Pioneer DMH145BR Bluetooth Espelhamento Android',canonical_product_url:dest,affiliate_url:'https://magazineluiza.onelink.me/589508454/abc12345',current_price:1142.10,original_price:1349,discount_pct:15}]});};
+ const x=await autoAdCycle(env,now,fake,async()=>{},true);
+ assert.equal(x.count,1);const rows=await autoAdRows(f.env.DB,now);assert.equal(rows[0].provider,'magalu');assert.deepEqual(JSON.parse(rows[0].groups_json),['automotivo']);
+});
