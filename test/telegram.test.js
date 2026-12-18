@@ -109,3 +109,17 @@ test('botão manual: no máximo 1 anúncio por grupo a cada clique, o mais novo 
  const r2=await telegramDispatch(f.env,new Date(now.getTime()+60000),t.fetcher,async()=>{},20,true,1);
  assert.equal(r2.sent,1);assert.match(t.calls[1].body.text,/Panela/);
 });
+test('envio automático espalhado: 1 por grupo em cada horário (8h, 11h, 14h, 17h, 20h); manual é extra',async()=>{
+ const {SEND_SLOTS}=await import('../src/telegram.js');assert.equal(SEND_SLOTS.length,5);
+ const f=fixture();f.sqlite.exec("UPDATE communities SET status='active',invite_verified=1,admins_confirmed=1,invite_url='https://chat.whatsapp.com/abcdefghijk123' WHERE slug='casa-utilidades'");
+ f.sqlite.exec("INSERT INTO telegram_chats(chat_id,title,type,community_slug,enabled,seen_at,updated_at) VALUES('-10012345','Casa','supergroup','casa-utilidades',1,'x','x')");
+ for(const [id,n] of [['c1','Panela'],['c2','Faca'],['c3','Escorredor'],['c4','Jarra']])f.sqlite.exec("INSERT INTO auto_ads(id,provider,product_hash,title,source_url,price_cents,reference_cents,groups_json,payload,created_at,expires_at) VALUES('"+id+"','lomadee','"+id+"','"+n+" Brinox','https://www.brinox.com.br/x/p',5000,9000,'[\"casa-utilidades\"]','x\nhttps://lmdee.link/"+id+"','2026-12-18T11:00:00Z','2026-12-19T02:00:00Z')");
+ const t=fakeTelegram(),at=h=>new Date('2026-12-18T'+h+':00Z'),go=(h,force=false)=>telegramDispatch(f.env,at(h),t.fetcher,async()=>{},20,force,force?1:Infinity);
+ assert.equal((await go('11:30')).sent,0); // 7h30 MS: before the 8h window
+ assert.equal((await go('12:00')).sent,1);  // 8h MS
+ assert.equal((await go('12:15')).sent,0);
+ assert.equal((await go('13:30',true)).sent,1); // manual extra at 9h30 MS
+ assert.equal((await go('14:45')).sent,0);  // 10h45: still the 8h window
+ assert.equal((await go('15:00')).sent,1);  // 11h MS
+ assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM telegram_sends WHERE manual=1').get().n,1);
+});
