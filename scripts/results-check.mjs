@@ -10,3 +10,14 @@ log('ENVIOS_POR_GRUPO',await q("SELECT t.community_slug,s.state,COUNT(*) n FROM 
 log('LINKS_RASTREADOS',await q("SELECT COUNT(*) n FROM ad_links"));
 log('CLIQUES_ANUNCIOS',await q("SELECT c.day,c.community_slug,c.channel,l.provider,l.title,c.count FROM ad_clicks_daily c LEFT JOIN ad_links l ON l.code=c.code ORDER BY c.day DESC,c.count DESC LIMIT 50"));
 log('MIGRACOES',await q("SELECT name FROM d1_migrations ORDER BY id DESC LIMIT 3"));
+// Produção: versão, redirecionamento /o/ (HEAD não conta clique) e painel logado.
+const site='https://maisbarato-ia.kbl-empresas.workers.dev';
+const call=(p,o={})=>fetch(site+p,{...o,redirect:'manual',signal:AbortSignal.timeout(15000)});
+log('HEALTH',await (await call('/health')).json());
+const bad=await call('/o/ffffffffffff');log('O_DESCONHECIDO',{status:bad.status,location:bad.headers.get('location')});
+const code=(await q("SELECT code FROM ad_links ORDER BY updated_at DESC LIMIT 1"))?.[0]?.code;
+if(code){const r=await call('/o/'+code+'?g=teste&c=tg',{method:'HEAD'});log('O_REAL_HEAD',{status:r.status,destino:new URL(r.headers.get('location')).hostname});}
+const login=await call('/admin/login',{method:'POST',headers:{origin:site,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({username:'admin',password:e.ADMIN_PASSWORD||''})});
+const cookie=(login.headers.get('set-cookie')||'').split(';')[0];
+for(const d of [1,7]){const r=await call('/admin/results?d='+d,{headers:{cookie}});const h=await r.text();log('PAINEL_'+d,{status:r.status,metricas:[...h.matchAll(/<strong>([^<]*)<\/strong><small>([^<]*)<\/small>/g)].map(m=>m[2]+': '+m[1]),grupos:[...(h.split('<h2>Por grupo</h2>')[1]||'').split('</section>')[0].matchAll(/<tr><td>([^<]*)<\/td><td>(\d+)<\/td><td><strong>(\d+)/g)].map(m=>m[1]+' envios '+m[2]+' cliques '+m[3]),legado:(h.match(/(\d+) envios do período saíram antes/)||[])[1]||0});}
+await call('/admin/logout',{method:'POST',headers:{origin:site,cookie,'content-type':'application/x-www-form-urlencoded'},body:''});
