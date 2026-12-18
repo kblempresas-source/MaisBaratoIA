@@ -31,6 +31,11 @@ A [Bot API](https://core.telegram.org/bots/api) é oficial e gratuita. Um bot qu
 - Landing: comunidade ativa com convite mostra **Entrar no WhatsApp** e **Entrar no Telegram** (botão azul); sem convite, continua só o WhatsApp. O convite não aparece no HTML: o clique passa por `POST /entrar/<slug>` com `channel=telegram`, é medido como `community_click` com comunidade `<slug>@telegram` e redireciona para o t.me.
 - A comunidade continua precisando do WhatsApp verificado para ficar ativa; grupo só no Telegram ainda não é suportado.
 
+## Formato e repetição (0.45.3, pedido do titular 18/12)
+- Mensagem do Telegram em HTML: título em negrito, preço antigo riscado ➜ preço atual, % OFF e economia, loja, "Publicidade · link de afiliado" e botão **🛒 Ver oferta**; a prévia do link mostra a foto do produto acima do texto.
+- Sem ressalvas defensivas ("Atenção…", "Não é histórico…", "podem mudar"): o titular decidiu que o cliente decide a compra. Mantida só a identificação de publicidade/afiliado. O texto do painel (`auto_ads.payload`, usado no WhatsApp) segue o mesmo padrão: título, "De R$ X por R$ Y (N% OFF)", publicidade e link.
+- Variações quase iguais (mesmas três primeiras palavras significativas do título, ex.: "Porta Perfume com Boneca …" em cores diferentes) vão uma só vez por grupo e dia (`telegram_sends.family`, migração 0033).
+
 ## Limites
 - O Telegram recebe apenas anúncios das comunidades elegíveis do garimpo (ativas, com convite e administração confirmados). Mapear um grupo do Telegram para uma comunidade inativa não gera envios.
 - Não há imagem do produto ainda: a mensagem é o mesmo texto do painel, com prévia do link gerada pelo próprio Telegram.

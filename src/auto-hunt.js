@@ -1,7 +1,7 @@
 import {lomadeePriceCents,complementaryBrand,channelMatch} from './lomadee-scope.js';
 import {classifyLomadee} from './lomadee-product.js';
 import {minimumSaving} from './offer-economics.js';
-import {analyze,matchCommunities,draftText} from './intelligence.js';
+import {analyze,matchCommunities} from './intelligence.js';
 import {magaluCode,magaluLinkForObservation} from './magalu.js';
 const API='https://api.lomadee.com.br', MAG='https://ia.magalu.com.br';
 export const hosts={Brinox:['www.brinox.com.br','brinox.com.br'],Candide:['www.candide.com.br','candide.com.br','www.funko.com.br','funko.com.br'],Toymania:['www.toymania.com.br','toymania.com.br']};
@@ -82,12 +82,10 @@ export function makeAd(p,groups,now){
  if(!a.eligible)return null;
  const matched=matchCommunities(o,a,groups.map(g=>({...g,days_mask:127,start_minute:0,end_minute:1439})),{enabled:1,days_mask:127,start_minute:0,end_minute:1439},now);
  if(!matched.length)return null;
- let draft=draftText(o,a).replace(/\nRascunho interno[^\n]*$/,'');
- if(p.basis==='catalog_reference'){
-  draft=draft.split('\n').filter(x=>!x.startsWith('Promoção informada pela loja:')).join('\n');
-  const money=n=>(n/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-  draft=draft.replace('Publicidade · Link de afiliado.','Referência informada no catálogo: '+money(p.reference)+'. Não é histórico de preço verificado.\nPublicidade · Link de afiliado.');
- }
+ // Clean ad copy (titular 18/12): title, price, discount and the affiliate notice only; no defensive caveats.
+ const money=n=>(n/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+ const pct=p.reference>p.price?Math.round((1-p.price/p.reference)*100):0;
+ const draft=[p.title,pct>0?'De '+money(p.reference)+' por '+money(p.price)+' ('+pct+'% OFF)':'Por '+money(p.price),'Publicidade · Link de afiliado.'].join('\n');
  return {...p,groups:matched,draft:draft+'\n'+p.link,checkedAt:at};
 }
 // Official campaign spreadsheet + official live catalog + official link generator.

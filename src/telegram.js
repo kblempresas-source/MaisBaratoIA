@@ -68,6 +68,25 @@ export async function testTelegramChat(env,raw,fetcher=fetch){
  const id=validChatId(raw);if(!id)throw Error('Identificador de chat inválido');
  await callTelegram(env,'sendMessage',{chat_id:id,text:'MaisBarato IA: teste de conexão do bot. Os anúncios automáticos chegarão aqui quando este destino estiver ativo.'},fetcher);
 }
+const STOP=new Set(['com','de','da','do','das','dos','para','em','e','a','o','as','os','na','no','kit','novo','nova']);
+// Product family: first three meaningful words. "Porta Perfume com Boneca Cloe" and "... Fairy" share "porta perfume boneca".
+export function productFamily(title){return String(title||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().split(' ').filter(w=>w&&!STOP.has(w)&&!/^\d/.test(w)).slice(0,3).join(' ');}
+const esc=s=>String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const money=n=>(n/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const STORES={'toymania.com.br':'Toymania','brinox.com.br':'Brinox','candide.com.br':'Candide','funko.com.br':'Funko','magazineluiza.com.br':'Magalu','magazinevoce.com.br':'Magalu'};
+export function storeName(url){try{const h=new URL(url).hostname.replace(/^www\./,'');return STORES[h]||h;}catch{return '';}}
+// Telegram layout (HTML): title, old/new price, discount, store, short legal notes and a "Ver oferta" button. Link preview shows the product photo above.
+export function telegramMessage(ad){
+ const link=(String(ad.payload||'').split('\n').reverse().find(l=>/^https:\/\//.test(l.trim()))||'').trim();
+ if(!link)return null;
+ const price=ad.price_cents,ref=ad.reference_cents,pct=ref>price?Math.round((1-price/ref)*100):0,store=storeName(ad.source_url);
+ const lines=['<b>'+esc(ad.title)+'</b>',''];
+ if(pct>0){lines.push('<s>'+money(ref)+'</s>  ➜  <b>'+money(price)+'</b>');lines.push('🔻 <b>'+pct+'% OFF</b> · economia de '+money(ref-price));}
+ else lines.push('💰 <b>'+money(price)+'</b>');
+ if(store)lines.push('🏪 '+esc(store));
+ lines.push('','<i>Publicidade · link de afiliado</i>');
+ return {text:lines.join('\n'),parse_mode:'HTML',link_preview_options:{url:link,prefer_large_media:true,show_above_text:true},reply_markup:{inline_keyboard:[[{text:'🛒 Ver oferta',url:link}]]}};
+}
 // Sends every current auto ad to the Telegram chats mapped to its communities, once per product, chat and day.
 // Renewals of the same product keep the same hash and are not resent. Ambiguous failures are never retried (no duplicates).
 export async function telegramDispatch(env,now=new Date(),fetcher=fetch,pause=sleep,max=20){
@@ -79,18 +98,22 @@ export async function telegramDispatch(env,now=new Date(),fetcher=fetch,pause=sl
  if(!chats.length)return {state:'no_destinations',sent:0};
  await run(db,'DELETE FROM telegram_sends WHERE created_at<?',new Date(now.getTime()-7*86400000).toISOString());
  // Only ads with at least 10 minutes of validity left: the price was re-checked recently.
- const ads=await all(db,'SELECT product_hash,groups_json,payload FROM auto_ads WHERE expires_at>? ORDER BY created_at,title',new Date(now.getTime()+600000).toISOString());
+ const ads=await all(db,'SELECT product_hash,title,source_url,price_cents,reference_cents,groups_json,payload FROM auto_ads WHERE expires_at>? ORDER BY created_at,title',new Date(now.getTime()+600000).toISOString());
  let sent=0,failed=0,retry=0,attempts=0;
  outer:for(const ad of ads){
   let groups;try{groups=JSON.parse(ad.groups_json);}catch{continue;}
   for(const c of chats){
    if(!groups.includes(c.community_slug))continue;
    if(attempts>=max)break outer;
-   const lock=await run(db,"INSERT OR IGNORE INTO telegram_sends(day,product_hash,chat_id,state,created_at) VALUES(?,?,?,'sending',?)",day,ad.product_hash,c.chat_id,at);
+   // One product per family, chat and day: near-identical variants (e.g. same doll line in other colors) are not posted in a row.
+   const family=productFamily(ad.title);
+   if(family&&await db.prepare("SELECT 1 FROM telegram_sends WHERE day=? AND chat_id=? AND family=? AND product_hash<>? AND state IN ('sending','sent') LIMIT 1").bind(day,c.chat_id,family,ad.product_hash).first())continue;
+   const message=telegramMessage(ad);if(!message)continue;
+   const lock=await run(db,"INSERT OR IGNORE INTO telegram_sends(day,product_hash,chat_id,state,created_at,family) VALUES(?,?,?,'sending',?,?)",day,ad.product_hash,c.chat_id,at,family);
    if(lock.meta.changes!==1)continue;
    if(attempts++)await pause(1100);
    try{
-    const msg=await callTelegram(env,'sendMessage',{chat_id:c.chat_id,text:ad.payload.slice(0,4000),link_preview_options:{prefer_large_media:true}},fetcher);
+    const msg=await callTelegram(env,'sendMessage',{chat_id:c.chat_id,...message},fetcher);
     await run(db,"UPDATE telegram_sends SET state='sent',message_id=? WHERE day=? AND product_hash=? AND chat_id=?",msg?.message_id??null,day,ad.product_hash,c.chat_id);sent++;
    }catch(err){
     // 429: Telegram did not deliver; release the lock for the next cycle and stop this one.
