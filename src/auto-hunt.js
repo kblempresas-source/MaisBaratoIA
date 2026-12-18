@@ -4,7 +4,7 @@ import {minimumSaving} from './offer-economics.js';
 import {analyze,matchCommunities,draftText} from './intelligence.js';
 import {magaluCode,magaluLinkForObservation} from './magalu.js';
 const API='https://api.lomadee.com.br', MAG='https://ia.magalu.com.br';
-const hosts={Brinox:['www.brinox.com.br','brinox.com.br'],Candide:['www.candide.com.br','candide.com.br','www.funko.com.br','funko.com.br'],Toymania:['www.toymania.com.br','toymania.com.br']};
+export const hosts={Brinox:['www.brinox.com.br','brinox.com.br'],Candide:['www.candide.com.br','candide.com.br','www.funko.com.br','funko.com.br'],Toymania:['www.toymania.com.br','toymania.com.br']};
 const validId=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(x);
 const norm=x=>String(x??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const clean=x=>typeof x==='string'&&x.length<=180&&!/[\r\n]|https?:\/\//i.test(x)?x.trim():'';

@@ -1,6 +1,6 @@
 // Read-only replay of the automatic ad cycle against production D1 and official APIs.
 // Never writes to D1, never calls link generators (POST), never prints secrets or invites.
-import {catalogOpportunities,makeAd,publicProduct,deepLink} from '../src/auto-hunt.js';
+import {catalogOpportunities,makeAd,publicProduct,deepLink,hosts} from '../src/auto-hunt.js';
 import {normalizeMagaluResearch,researchUrl} from '../src/magalu-auto.js';
 import {publicEligible,inviteUrl,localParts} from '../src/domain.js';
 import {complementaryBrand,channelMatch,lomadeePriceCents} from '../src/lomadee-scope.js';
@@ -12,6 +12,8 @@ const log=(k,v)=>console.log(k+' '+JSON.stringify(v));
 const day=localParts(now).date;
 log('AGORA',{now:now.toISOString(),day});
 log('CICLOS',await q('SELECT slot,started_at,state,count FROM auto_ad_runs ORDER BY started_at DESC LIMIT 12'));
+log('CICLOS_COM_ANUNCIO',await q('SELECT slot,started_at,state,count FROM auto_ad_runs WHERE count>0 ORDER BY started_at'));
+log('CHAVES_GRUPOS',await q('SELECT day,groups_json,COUNT(*) n FROM auto_ad_daily_keys GROUP BY day,groups_json'));
 log('ANUNCIOS',await q('SELECT provider,title,price_cents,reference_cents,groups_json,created_at,expires_at FROM auto_ads ORDER BY created_at DESC LIMIT 20'));
 log('CHAVES_DIA',await q('SELECT day,COUNT(*) n FROM auto_ad_daily_keys GROUP BY day'));
 log('MAGALU_RESERVAS',await q('SELECT day,COUNT(*) n FROM magalu_auto_requests GROUP BY day'));
@@ -20,7 +22,8 @@ log('GRUPOS',comm.map(c=>({slug:c.slug,kind:c.kind,status:c.status,inv_ok:Boolea
 const groups=comm.filter(c=>c.status==='active').filter(publicEligible);
 const brands=await q('SELECT name,organization_id,channel_id,channel_matched,sample_unit FROM lomadee_brands ORDER BY name');
 log('MARCAS',brands.map(b=>({name:b.name,org:Boolean(b.organization_id),matched:b.channel_matched,unit:b.sample_unit})));
-const usable=brands.filter(b=>b.channel_matched===1&&b.sample_unit!=null);
+// Diagnostic only: evaluate every channel-matched brand; unit 'brl' is a hypothesis checked by printing raw prices.
+const usable=brands.filter(b=>b.channel_matched===1).map(b=>({...b,sample_unit:b.sample_unit??'brl',unit_hypothesis:b.sample_unit==null}));
 // Lomadee read-only replay
 const key=e.LOMADEE_API_KEY,API='https://api.lomadee.com.br';
 const get=async p=>{const r=await fetch(API+p,{headers:{accept:'application/json','x-api-key':key},redirect:'manual'});const t=await r.text();let j=null;try{j=JSON.parse(t)}catch{}return {status:r.status,body:j,len:t.length};};
@@ -35,7 +38,7 @@ for(const b of usable){
  const br=await get('/affiliate/brands/'+b.organization_id);
  const brand=br.body?.data;
  const chm=channelMatch(brand,channel);
- const info={name:b.name,allowlist:allowed,brandStatus:br.status,complementary:complementaryBrand(brand),idOk:brand?.id===b.organization_id,channelMatches:chm.length,shortUrlsOk:chm.some(x=>Array.isArray(x.shortUrls)&&x.shortUrls.length&&!String(x.message??'').trim()),site:brand?.site};
+ const info={name:b.name,unitHypothesis:b.unit_hypothesis,allowlist:allowed,brandStatus:br.status,complementary:complementaryBrand(brand),idOk:brand?.id===b.organization_id,channelMatches:chm.length,shortUrlsOk:chm.some(x=>Array.isArray(x.shortUrls)&&x.shortUrls.length&&!String(x.message??'').trim()),site:brand?.site};
  await sleep(6500);
  for(const page of [pageNo]){
   const pr=await get('/affiliate/products?organizationIds='+b.organization_id+'&isAvailable=true&limit=50&page='+page);
@@ -53,9 +56,12 @@ for(const b of usable){
    if(pct<0.05||ref-price<200)inc('lt5pct_or_R$2');else if(pct<0.20||ref-price<1000)inc('between_5_and_20pct');else inc('ge20pct');
    if(!classifyLomadee(p.name,opts[0].categories||[]))inc('unclassified');
   }
+  const siteHost=(()=>{try{return new URL(/^https?:/.test(brand?.site||'')?brand.site:'https://'+brand?.site).hostname}catch{return ''}})();
+  const base=siteHost.replace(/^www\./,'');
+  if(!hosts[b.name])hosts[b.name]=Object.keys(hostsSeen).filter(h=>h===base||h==='www.'+base);
   const cands=catalogOpportunities(pr.body,b);
-  const adResults=cands.slice(0,8).map(c=>{const link=deepLink(channel,c.url,c.merchant);const ad=link&&makeAd({...c,expiry:new Date(now.getTime()+7200000).toISOString(),terms:'diag',link},groups,now);return {title:c.title.slice(0,60),price:c.price,ref:c.reference,cat:c.category,seg:c.category_segment,src:c.category_source,link:Boolean(link),groups:ad?ad.groups:null};});
-  log('LOMADEE_MARCA',{...info,page,productsStatus:pr.status,examined:data.length,hosts:hostsSeen,reasons,candidates:cands.length,ads:adResults});
+  const adResults=cands.slice(0,4).map(c=>{const link=deepLink(channel,c.url,c.merchant);const ad=link&&makeAd({...c,expiry:new Date(now.getTime()+7200000).toISOString(),terms:'diag',link},groups,now);return {title:c.title.slice(0,60),price:c.price,ref:c.reference,cat:c.category,seg:c.category_segment,src:c.category_source,link:Boolean(link),groups:ad?ad.groups:null};});
+  log('LOMADEE_MARCA',{...info,page,productsStatus:pr.status,examined:data.length,hosts:hostsSeen,reasons,candidates:cands.length,allowHosts:hosts[b.name],ads:adResults});
   // Sample of unclassified items with real discount, to see taxonomy gaps.
   log('LOMADEE_AMOSTRA',data.slice(0,10).map(p=>({n:String(p.name).slice(0,60),cats:(p.options?.[0]?.categories||[]).slice(0,3),price:p.options?.[0]?.pricing?.[0]?.price,list:p.options?.[0]?.pricing?.[0]?.listPrice})));
   await sleep(6500);
