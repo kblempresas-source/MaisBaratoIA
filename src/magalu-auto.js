@@ -68,10 +68,12 @@ export function magaluBatchAds(body,rows,account,groups,remaining,now=new Date()
 export async function huntMagalu({env,groups,remaining={},now=new Date(),fetcher=fetch,isExcluded=async()=>false,reserve=async()=>true,limit=6}){
  const feed=magaluFeedUrl(env),research=env.MAGALU_RESEARCH_ENABLED==='true'||env.MAGALU_RESEARCH_ENABLED===true;
  if(!feed&&!research)return {ads:[],stats:{state:'source_missing'}};
+ // Never spend a link request when no group can receive a new ad today.
+ if(Object.keys(remaining).length&&!Object.values(remaining).some(x=>x>0))return {ads:[],stats:{state:"quota_full"}};
  const input=feed?normalizeMagaluFeed(await json(fetcher,feed),now):normalizeMagaluResearch(await json(fetcher,researchUrl+'?slot='+Math.floor(now.getTime()/300000)),now);
  const selected=[];
  for(const row of input){if(await isExcluded(row.code)||!await reserve(row.code))continue;selected.push(row);if(selected.length>=10)break;}
- if(!selected.length)return {ads:[],stats:{state:'no_current_candidates'}};
+ if(!selected.length)return {ads:[],stats:{state:'no_current_candidates',input:input.length}};
  const account=resolvedMagalu(await json(fetcher,root+'/api/v1/links/resolve-store?store_name='+store));
  const body=await json(fetcher,root+'/api/v1/links/bulk',{store_name:account.name,navigation_ids:selected.map(x=>x.code),utm_campaign:'maisbarato_'+crypto.randomUUID().replaceAll('-',''),utm_source:'whatsapp'});
  return magaluBatchAds(body,selected,account,groups,remaining,now,limit);

@@ -6,7 +6,7 @@ import {inviteUrl,inWindow,publicEligible,campaignKey} from '../src/domain.js';
 import worker from '../src/worker.js';
 function fixture(){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');
- for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql','0010_review_queue.sql','0011_commercial_priority.sql','0012_lomadee_api.sql','0013_lomadee_reconciliation.sql','0014_admin_sessions.sql','0015_site_settings.sql','0016_religious_community.sql','0017_category_provenance.sql','0018_hybrid_integrations.sql','0019_assisted_publication.sql','0020_offer_economics.sql','0021_external_price_checks.sql','0022_platform_promotions.sql','0023_magalu_batches.sql','0024_digital_community.sql','0025_hotmart_provider.sql','0026_hotmart_candidates.sql','0027_daily_supplier_coverage.sql','0028_auto_ads.sql','0029_magalu_auto.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
+ for(const file of ['0001_foundation.sql','0002_presets.sql','0003_campaigns_rules.sql','0004_catalog.sql','0005_simulated_outbox.sql','0006_commercial.sql','0007_devices.sql','0008_provider_intelligence.sql','0009_scheduler_retention.sql','0010_review_queue.sql','0011_commercial_priority.sql','0012_lomadee_api.sql','0013_lomadee_reconciliation.sql','0014_admin_sessions.sql','0015_site_settings.sql','0016_religious_community.sql','0017_category_provenance.sql','0018_hybrid_integrations.sql','0019_assisted_publication.sql','0020_offer_economics.sql','0021_external_price_checks.sql','0022_platform_promotions.sql','0023_magalu_batches.sql','0024_digital_community.sql','0025_hotmart_provider.sql','0026_hotmart_candidates.sql','0027_daily_supplier_coverage.sql','0028_auto_ads.sql','0029_magalu_auto.sql','0030_auto_ad_run_stats.sql'])sqlite.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
  const prepare=sql=>({bind(...args){return {first:async()=>sqlite.prepare(sql).get(...args)??null,all:async()=>({results:sqlite.prepare(sql).all(...args)}),run:async()=>({meta:{changes:sqlite.prepare(sql).run(...args).changes}})};}});
  const DB={prepare,async batch(stmts){sqlite.exec('BEGIN');try{const out=[];for(const s of stmts)out.push(await s.run());sqlite.exec('COMMIT');return out;}catch(e){sqlite.exec('ROLLBACK');throw e;}}};
  const env={DB,APP_ENV:'dev',AUTH_MODE:'access',ACCESS_AUD:'test-aud',ADMIN_EMAILS:'admin@example.test'};
@@ -588,7 +588,12 @@ test('garimpo automático: catálogo, disponibilidade, link próprio sem POST, g
  assert.equal((await autoAdRows(f.env.DB,now)).length,1);
  assert.equal((await autoAdCycle(env,now,fake,async()=>{})).state,'already_run');
  assert.equal((await autoAdRows(f.env.DB,new Date(now.getTime()+7200000))).length,0);
- assert.equal((await autoAdCycle(env,new Date(now.getTime()+7200000),fake,async()=>{})).count,0);
+ const later=new Date(now.getTime()+7200000),renewal=await autoAdCycle(env,later,fake,async()=>{});
+ // Same product, same day: no new quota, but the expiring ad is re-issued with the re-checked price and same groups.
+ assert.equal(renewal.count,0);assert.equal(renewal.stats.renewed,1);
+ const renewed=await autoAdRows(f.env.DB,later);assert.equal(renewed.length,1);assert.equal(renewed[0].price_cents,3000);assert.deepEqual(JSON.parse(renewed[0].groups_json),['casa-utilidades']);
+ assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM auto_ad_daily_keys').get().n,1);assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM auto_ads').get().n,1);
+ assert.match(f.sqlite.prepare('SELECT stats FROM auto_ad_runs WHERE count=1').get().stats,/"eligibleGroups":2/);
  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM price_observations').get().n,0);assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM assisted_publications').get().n,0);
 });
 
@@ -624,4 +629,22 @@ test('Agente Magalu: entrada pública, referência coincidente, sem afirmar esto
  const rows=await autoAdRows(f.env.DB,now);assert.equal(rows[0].provider,'magalu');assert.match(rows[0].payload,/estoque e entrega por CEP não confirmados/);assert.match(rows[0].payload,/Referência anunciada na página da loja/);assert.deepEqual(JSON.parse(rows[0].groups_json),['casa-utilidades']);
  assert.equal((await autoAdCycle(env,new Date(now.getTime()+900000),fake,async()=>{},true)).count,0);assert.equal(posts,1);
  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM assisted_publications').get().n,0);
+});
+
+test('ciclo automático: Magalu reservado recebe a cota antes da Lomadee',async()=>{
+ const f=fixture(),now=new Date('2026-12-17T16:00:00Z'),invite='https://chat.whatsapp.com/fixture-only-1234';
+ f.sqlite.prepare("UPDATE communities SET status='active',invite_verified=1,admins_confirmed=1,invite_url=?,provider_filter='lomadee,magalu',category_include='',min_score=75,daily_limit=1 WHERE slug='casa-utilidades'").run(invite);
+ f.sqlite.prepare("UPDATE lomadee_brands SET organization_id='org',channel_id='channel',channel_matched=1,matched_at='2026-12-17T15:00:00Z',sample_unit='brl',sample_evidence='fixture BRL' WHERE name='Brinox'").run();
+ const mdest='https://www.magazineluiza.com.br/panela/p/12345/ud/pan/',item={code:'12345',source_url:mdest+'?seller_id=magazineluiza',price_cents:3000,reference_cents:5000,seller_id:'magazineluiza',seller_name:'Magalu',purchase_button_seen:true,page_indexed_today:true,coupon_required:false,condition:'new',payment_terms:'Pix',checked_at:now.toISOString()};
+ const product={organizationId:'org',id:'prod',name:'Panela 3L',url:'https://www.brinox.com.br/panela-3l/p',available:true,options:[{id:'var',name:'Panela 3L',available:true,seller:'Brinox',categories:['Casa'],pricing:[{price:30,listPrice:50}],stocks:[{value:5}]}]};
+ const fake=async (url,opts)=>{const u=new URL(url);
+  if(url.startsWith(researchUrl+'?slot='))return Response.json({items:[item]});
+  if(url.includes('resolve-store'))return Response.json({status:'success',store_name:'in_1589922',promoter_id:'123'});
+  if(url.includes('/links/bulk'))return Response.json({store_name:'in_1589922',promoter_id:'123',links:[{status:'success',navigation_id:'12345',promoter_id:'123',seller_id:'magazineluiza',title:'Panela 3L',canonical_product_url:mdest,affiliate_url:'https://magazineluiza.onelink.me/589508454/abc12345',current_price:30,original_price:50,discount_pct:40}]});
+  if(u.pathname==='/affiliate/channels')return Response.json({data:[{id:'channel',active:true}]});
+  if(u.pathname==='/affiliate/brands/org')return Response.json({data:{id:'org',name:'Brinox',slug:'brinox',network:{active:true},channels:[{availableChannel:{id:'channel'},shortUrls:['https://lmdee.link/fixture']}]}});
+  return Response.json({data:[product]});};
+ const env={...f.env,APP_ENV:'production',AUTO_HUNT_ENABLED:'true',LOMADEE_API_KEY:'fixture',MAGALU_RESEARCH_ENABLED:'true'};
+ const x=await autoAdCycle(env,now,fake,async()=>{});
+ assert.equal(x.count,1);assert.equal((await autoAdRows(f.env.DB,now))[0].provider,'magalu');assert.equal(x.stats.lomadee.quotaFull,1);
 });

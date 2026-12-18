@@ -180,31 +180,48 @@ export function deepLink(channel,dest,brand){
  if(!validId(channel)||!publicProduct(dest,hosts[brand]||[]))return null;
  const u=new URL('https://lmdee.link/deep/'+encodeURIComponent(channel));u.searchParams.set('url',dest);u.searchParams.set('mdasc','maisbarato-ia');return u.href;
 }
-export async function huntCatalog({key,brands,groups,limit=6,fetcher=fetch,pause=sleep,now=new Date(),pageNo=1,excluded=new Set(),remaining={},isExcluded=async()=>false}){
- const ads=[],stats={brands:0,examined:0,candidates:0,links:0,errors:0,blocked:0};
+export async function huntCatalog({key,brands,groups,limit=6,fetcher=fetch,pause=sleep,now=new Date(),pageNo=1,pages=[pageNo],excluded=new Set(),remaining={},isExcluded=async()=>false,renew=async()=>null,renewLimit=12}){
+ const ads=[],stats={brands:0,pages:0,examined:0,candidates:0,links:0,renewed:0,errors:0,blocked:0,quotaFull:0};
  const channel=brands[0]?.channel_id;
  if(!key||!validId(channel)||brands.some(b=>b.channel_id!==channel))throw Error('Canal não confirmado');
  const ch=await json(fetcher,url('/affiliate/channels'),key);
  if(!ch.data?.some(x=>x.id===channel&&x.active===true))throw Error('Canal inativo');
- const candidates=[];let calls=0;
+ const candidates=[],seen=new Set();let calls=0;
  for(const b of brands.filter(x=>hosts[x.name]&&validId(x.organization_id)&&['brl','cents'].includes(x.sample_unit))){
   try{
    const brand=(await json(fetcher,url('/affiliate/brands/'+b.organization_id),key)).data;
    if(!complementaryBrand(brand)||brand.id!==b.organization_id||!channelMatch(brand,channel).some(x=>Array.isArray(x.shortUrls)&&x.shortUrls.length&&!String(x.message??'').trim())){stats.blocked++;continue;}
-   if(calls++)await pause(6500);
-   const body=await json(fetcher,url('/affiliate/products',{organizationIds:b.organization_id,isAvailable:'true',limit:50,page:pageNo}),key);
-   stats.brands++;stats.examined+=body.data?.length||0;
-   const selected=catalogOpportunities(body,b);
-   stats.candidates+=selected.length;
-   candidates.push(...selected.filter(p=>!excluded.has(p.url)).slice(0,Math.max(6,limit*2)));
+   stats.brands++;
+   for(const page of pages){
+    try{
+     if(calls++)await pause(6500);
+     const body=await json(fetcher,url('/affiliate/products',{organizationIds:b.organization_id,isAvailable:'true',limit:50,page}),key);
+     stats.pages++;stats.examined+=body.data?.length||0;
+     const selected=catalogOpportunities(body,b).filter(p=>!excluded.has(p.url)&&!seen.has(p.url));
+     stats.candidates+=selected.length;
+     for(const p of selected)seen.add(p.url);
+     candidates.push(...selected);
+    }catch{stats.errors++;}
+   }
   }catch{stats.errors++;}
  }
+ // Best catalog discounts first across all brands and pages.
+ candidates.sort((a,b)=>(1-b.price/b.reference)-(1-a.price/a.reference)||b.reference-b.price-(a.reference-a.price));
+ let fresh=0;
  for(const p of candidates){
-  if(ads.length>=limit)break;
-  if(await isExcluded(p.url))continue;
   const expiry=iso(now.getTime()+2*3600000),terms='Preço e disponibilidade informados pela API oficial da Lomadee; condições podem mudar.';
+  // Same product already announced today: re-issue with the price just re-checked, same groups, no extra quota.
+  const prior=await renew(p.url);
+  if(prior){
+   if(stats.renewed>=renewLimit)continue;
+   const link=deepLink(channel,p.url,p.merchant);if(!link)continue;
+   const ad=makeAd({...p,expiry,terms,link},groups,now);if(!ad)continue;
+   ad.groups=ad.groups.filter(g=>prior.includes(g));if(!ad.groups.length)continue;
+   ads.push({...ad,renewal:true});stats.renewed++;continue;
+  }
+  if(fresh>=limit||await isExcluded(p.url))continue;
   const link=deepLink(channel,p.url,p.merchant);if(!link)continue;
-  const ad=makeAd({...p,expiry,terms,link},groups,now);if(ad){const destinations=ad.groups.filter(g=>(remaining[g]??3)>0);if(!destinations.length)continue;ad.groups=destinations;for(const g of destinations)remaining[g]=(remaining[g]??3)-1;ads.push(ad);stats.links++;}
+  const ad=makeAd({...p,expiry,terms,link},groups,now);if(ad){const destinations=ad.groups.filter(g=>(remaining[g]??3)>0);if(!destinations.length){stats.quotaFull++;continue;}ad.groups=destinations;for(const g of destinations)remaining[g]=(remaining[g]??3)-1;ads.push(ad);fresh++;stats.links++;}
  }
  return {ads,stats};
 }

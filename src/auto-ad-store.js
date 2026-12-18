@@ -26,23 +26,33 @@ export async function autoAdCycle(env,now=new Date(),fetcher=fetch,pause,researc
   const brands=await all(db,"SELECT name,organization_id,channel_id,sample_unit FROM lomadee_brands WHERE channel_matched=1 AND sample_unit IS NOT NULL ORDER BY name");
   const groups=(await all(db,"SELECT * FROM communities WHERE status='active'")).filter(publicEligible);
   const prior=await all(db,'SELECT product_hash,groups_json FROM auto_ad_daily_keys WHERE day=?',day);
-  const existing=await all(db,'SELECT source_url FROM auto_ads WHERE expires_at>?',at);
+  const existing=await all(db,'SELECT source_url,expires_at FROM auto_ads WHERE expires_at>?',at);
   const remaining=Object.fromEntries(groups.map(g=>[g.slug,Math.min(3,g.daily_limit)]));
   for(const row of prior){for(const slug of JSON.parse(row.groups_json))remaining[slug]=Math.max(0,(remaining[slug]||0)-1);}
-  if(!Object.values(remaining).some(x=>x>0)){await run(db,"UPDATE auto_ad_runs SET state='done' WHERE slot=?",slot);return {state:'done',count:0,stats:{eligibleGroups:groups.length,remainingSlots:0}};}
+  const priorGroups=new Map(prior.map(r=>[r.product_hash,JSON.parse(r.groups_json)]));
+  // Ads still valid for 30+ minutes are left alone; ads expiring sooner may be renewed with a re-checked price.
+  const stable=new Set(existing.filter(x=>Date.parse(x.expires_at)>now.getTime()+30*60000).map(x=>x.source_url));
   const pageNo=1+Math.floor(local.minute/120)%3,priorHashes=new Set(prior.map(r=>r.product_hash));
-  const result=!researchOnly&&env.LOMADEE_API_KEY?await huntCatalog({key:env.LOMADEE_API_KEY,brands,groups,limit:6,now,fetcher,...(pause?{pause}:{}),pageNo,excluded:new Set(existing.map(x=>x.source_url)),remaining,isExcluded:async u=>priorHashes.has(await hash('lomadee|'+u))}).catch(providerFailure):{ads:[],stats:{state:'disabled'}};
+  // Magalu first: its research window is short and its link request is reserved, so it must not lose quota to Lomadee.
   const magalu=await huntMagalu({env,groups,remaining,now,fetcher,limit:6,isExcluded:async code=>priorHashes.has(await hash('magalu|'+code)),reserve:async code=>{const digest=await hash('magalu|'+code);const lock=await run(db,'INSERT OR IGNORE INTO magalu_auto_requests(day,code_hash,requested_at) VALUES(?,?,?)',day,digest,at);return lock.meta.changes===1;}}).catch(providerFailure);
-  let count=0;
-  for(const ad of [...result.ads,...magalu.ads]){
+  const result=!researchOnly&&env.LOMADEE_API_KEY?await huntCatalog({key:env.LOMADEE_API_KEY,brands,groups,limit:6,now,fetcher,...(pause?{pause}:{}),pageNo,pages:[1,2,3],excluded:stable,remaining,isExcluded:async u=>priorHashes.has(await hash('lomadee|'+u)),renew:async u=>priorGroups.get(await hash('lomadee|'+u))||null}).catch(providerFailure):{ads:[],stats:{state:researchOnly?'not_scheduled':'disabled'}};
+  let count=0,renewed=0;
+  for(const ad of [...magalu.ads,...result.ads]){
    const digest=await hash(ad.provider+'|'+(ad.code||ad.url)),id=crypto.randomUUID(),g=JSON.stringify(ad.groups);
+   const insert=db.prepare('INSERT INTO auto_ads(id,provider,product_hash,title,source_url,price_cents,reference_cents,groups_json,payload,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(id,ad.provider,digest,ad.title,ad.url,ad.price,ad.reference,g,ad.draft,ad.checkedAt,ad.expiry);
+   if(ad.renewal){
+    // Replace the expiring copy of a product already counted today; quota and daily key unchanged.
+    const res=await db.batch([db.prepare('DELETE FROM auto_ads WHERE product_hash=?').bind(digest),insert]);
+    renewed+=res[1].meta.changes;continue;
+   }
    // Never create duplicate daily records even if the cycle is invoked concurrently.
    const res=await db.batch([db.prepare('INSERT OR IGNORE INTO auto_ad_daily_keys(day,product_hash,groups_json) VALUES(?,?,?)').bind(day,digest,g),db.prepare("INSERT INTO auto_ads(id,provider,product_hash,title,source_url,price_cents,reference_cents,groups_json,payload,created_at,expires_at) SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE changes()=1").bind(id,ad.provider,digest,ad.title,ad.url,ad.price,ad.reference,g,ad.draft,ad.checkedAt,ad.expiry)]);
    count+=res[1].meta.changes;
   }
-  await run(db,"UPDATE auto_ad_runs SET state='done',count=? WHERE slot=?",count,slot);
-  return {state:'done',count,stats:{eligibleGroups:groups.length,eligibleBrands:brands.length,lomadee:result.stats,magalu:magalu.stats}};
- }catch{await run(db,"UPDATE auto_ad_runs SET state='failed' WHERE slot=?",slot);return {state:'failed',count:0};}
+  const stats={eligibleGroups:groups.length,eligibleBrands:brands.length,openSlots:Object.values(remaining).reduce((a,b)=>a+b,0),renewed,lomadee:result.stats,magalu:magalu.stats};
+  await run(db,"UPDATE auto_ad_runs SET state='done',count=?,stats=? WHERE slot=?",count,JSON.stringify(stats),slot);
+  return {state:'done',count,stats};
+ }catch(err){await run(db,"UPDATE auto_ad_runs SET state='failed',stats=? WHERE slot=?",JSON.stringify({error:err?.name||'Error'}),slot);return {state:'failed',count:0};}
 }
 export function autoAdPanel(rows,groups,enabled,magaluEnabled=false){
  const names=new Map(groups.map(g=>[g.slug,g.name]));
