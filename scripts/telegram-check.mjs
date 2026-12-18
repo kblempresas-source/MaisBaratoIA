@@ -1,4 +1,4 @@
-// Read-only: Telegram destinations, mapping and sends in production D1. Prints no ids, tokens or invites.
+// Read-only: Telegram destinations, mapping and sends in production D1. Prints no ids, tokens or invites. (check Mega Bloks 18h26)
 import {localParts} from '../src/domain.js';
 const e=process.env,now=new Date();
 const root='https://api.cloudflare.com/client/v4/accounts/'+e.CLOUDFLARE_ACCOUNT_ID+'/d1/database/'+e.MB_D1_ID;
