@@ -680,3 +680,15 @@ test('botão geral Enviar anúncios agora fica em Preparar ofertas e responde co
  const page=await (await f.call('/admin/daily-desk',{},f.admin)).text();assert.match(page,/action="\/admin\/send-now"/);
  const r=await f.post('/admin/send-now',{});assert.equal(r.status,303);const loc=decodeURIComponent(r.headers.get('location'));assert.match(loc,/^\/admin\/daily-desk\?msg=/);assert.match(loc,/Telegram: desligado/);assert.match(loc,/WhatsApp: transporte ainda não ativo/);
 });
+test('botão manual ignora a cota diária, sem repetir produto do dia',async()=>{
+ const f=fixture(),now=new Date('2026-12-18T14:00:00Z'),invite='https://chat.whatsapp.com/fixture-only-1234';
+ f.sqlite.prepare("UPDATE communities SET status='active',invite_verified=1,admins_confirmed=1,invite_url=?,provider_filter='lomadee',category_include='',min_score=75,daily_limit=1 WHERE slug='casa-utilidades'").run(invite);
+ f.sqlite.prepare("UPDATE lomadee_brands SET organization_id='org',channel_id='channel',channel_matched=1,matched_at='2026-12-17T15:00:00Z',sample_unit='brl',sample_evidence='fixture BRL' WHERE name='Brinox'").run();
+ const p=(id,name)=>({organizationId:'org',id,name,url:'https://www.brinox.com.br/'+id+'/p',available:true,options:[{id:'v'+id,name,available:true,seller:'Brinox',categories:['Casa'],pricing:[{price:30,listPrice:50}],stocks:[{value:5}]}]});
+ const fake=async url=>{const u=new URL(url);if(u.pathname==='/affiliate/channels')return Response.json({data:[{id:'channel',active:true}]});if(u.pathname==='/affiliate/brands/org')return Response.json({data:{id:'org',name:'Brinox',slug:'brinox',network:{active:true},channels:[{availableChannel:{id:'channel'},shortUrls:['https://lmdee.link/fixture']}]}});return Response.json({data:[p('a','Panela 3L'),p('b','Frigideira 24cm')]});};
+ const env={...f.env,APP_ENV:'production',AUTO_HUNT_ENABLED:'true',LOMADEE_API_KEY:'fixture'};
+ assert.equal((await autoAdCycle(env,now,fake,async()=>{})).count,1);
+ // Cron respects the quota; the manual button adds the next product anyway.
+ const m=await autoAdCycle(env,new Date(now.getTime()+60000),fake,async()=>{},false,false,true);
+ assert.equal(m.count,1);assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM auto_ad_daily_keys').get().n,2);
+});
