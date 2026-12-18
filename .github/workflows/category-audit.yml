@@ -2,7 +2,7 @@ name: Auditar categorias dos anúncios (somente leitura)
 on:
   push:
     branches: ['claude/project-thread-e8jy8g']
-    paths: ['.github/workflows/category-audit.yml','scripts/category-audit.mjs']
+    paths: ['.github/workflows/category-audit.yml','scripts/category-audit.mjs','scripts/category-ai-probe.mjs','src/category-ai.js']
 permissions:
   contents: read
 jobs:
@@ -14,9 +14,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Ler envios e grupos no D1
+      - name: Testar modelo de categoria no Workers AI
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           MB_D1_ID: ${{ secrets.MB_D1_ID }}
-        run: node scripts/category-audit.mjs
+        run: node scripts/category-ai-probe.mjs

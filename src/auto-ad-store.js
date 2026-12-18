@@ -2,6 +2,7 @@ import {huntMagalu,magaluFeedUrl} from './magalu-auto.js';
 import {huntCatalog} from './auto-hunt.js';
 import {huntAliexpress,aliexpressConfig} from './aliexpress.js';
 import {huntShopee,shopeeConfig} from './shopee.js';
+import {guardAdCategories} from './category-ai.js';
 import {localParts,publicEligible,escapeHtml as e} from './domain.js';
 const all=async(db,s,...p)=>(await db.prepare(s).bind(...p).all()).results;
 const run=(db,s,...p)=>db.prepare(s).bind(...p).run();
@@ -46,8 +47,11 @@ export async function autoAdCycle(env,now=new Date(),fetcher=fetch,pause,researc
   const result=!researchOnly&&env.LOMADEE_API_KEY?await huntCatalog({key:env.LOMADEE_API_KEY,brands,groups,limit:6,now,fetcher,...(pause?{pause}:{}),pageNo,pages:[1,2,3],excluded:stable,remaining,isExcluded:async u=>priorHashes.has(await hash('lomadee|'+u)),renew:async u=>priorGroups.get(await hash('lomadee|'+u))||null,renewLimit:30}).catch(providerFailure):{ads:[],stats:{state:researchOnly?'not_scheduled':'disabled'}};
   // AliExpress after Lomadee: covers the segments Lomadee cannot reach, with the quota that is left.
   const ali=!researchOnly?await huntAliexpress({env,groups,remaining,now,fetcher,limit:6,isExcluded:async code=>priorHashes.has(await hash('aliexpress|'+code))}).catch(providerFailure):{ads:[],stats:{state:'not_scheduled'}};
+  // Category second opinion (Workers AI, basic model) before anything is stored or sent.
+  const guard=await guardAdCategories(env,[...magalu.ads,...shopee.ads,...result.ads,...ali.ads],groups,remaining,now).catch(()=>null);
+  const finalAds=guard?guard.ads:[...magalu.ads,...shopee.ads,...result.ads,...ali.ads];
   let count=0,renewed=0;
-  for(const ad of [...magalu.ads,...shopee.ads,...result.ads,...ali.ads]){
+  for(const ad of finalAds){
    const digest=await hash(ad.provider+'|'+(ad.code||ad.url)),id=crypto.randomUUID(),g=JSON.stringify(ad.groups);
    const insert=db.prepare('INSERT INTO auto_ads(id,provider,product_hash,title,source_url,price_cents,reference_cents,groups_json,payload,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(id,ad.provider,digest,ad.title,ad.url,ad.price,ad.reference,g,ad.draft,ad.checkedAt,ad.expiry);
    if(ad.renewal){
@@ -59,7 +63,7 @@ export async function autoAdCycle(env,now=new Date(),fetcher=fetch,pause,researc
    const res=await db.batch([db.prepare('INSERT OR IGNORE INTO auto_ad_daily_keys(day,product_hash,groups_json) VALUES(?,?,?)').bind(day,digest,g),db.prepare("INSERT INTO auto_ads(id,provider,product_hash,title,source_url,price_cents,reference_cents,groups_json,payload,created_at,expires_at) SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE changes()=1").bind(id,ad.provider,digest,ad.title,ad.url,ad.price,ad.reference,g,ad.draft,ad.checkedAt,ad.expiry)]);
    count+=res[1].meta.changes;
   }
-  const stats={eligibleGroups:groups.length,eligibleBrands:brands.length,openSlots:Object.values(remaining).reduce((a,b)=>a+b,0),renewed,lomadee:result.stats,magalu:magalu.stats,shopee:shopee.stats,aliexpress:ali.stats};
+  const stats={eligibleGroups:groups.length,eligibleBrands:brands.length,openSlots:Object.values(remaining).reduce((a,b)=>a+b,0),renewed,lomadee:result.stats,magalu:magalu.stats,shopee:shopee.stats,aliexpress:ali.stats,categoryAI:guard?guard.stats:{state:'failed'}};
   await run(db,"UPDATE auto_ad_runs SET state='done',count=?,stats=? WHERE slot=?",count,JSON.stringify(stats),slot);
   return {state:'done',count,stats};
  }catch(err){await run(db,"UPDATE auto_ad_runs SET state='failed',stats=? WHERE slot=?",JSON.stringify({error:err?.name||'Error'}),slot);return {state:'failed',count:0};}
