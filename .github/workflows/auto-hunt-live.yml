@@ -1,0 +1,41 @@
+name: Garimpo automático real Lomadee
+on:
+  push:
+    branches: ['feat/bloco-a-fundacao']
+    paths: ['.github/workflows/auto-hunt-live.yml']
+permissions:
+  contents: read
+jobs:
+  hunt:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env:
+      LOMADEE_API_KEY: ${{ secrets.LOMADEE_API_KEY }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      MB_D1_ID: ${{ secrets.MB_D1_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Gerar anúncios com deep links oficiais e verificar um destino
+        run: |
+          node --input-type=module <<'JS'
+          import {huntCatalog} from './src/auto-hunt.js';
+          const e=process.env,root='https://api.cloudflare.com/client/v4/accounts/'+e.CLOUDFLARE_ACCOUNT_ID+'/d1/database/'+e.MB_D1_ID;
+          const headers={authorization:'Bearer '+e.CLOUDFLARE_API_TOKEN,'content-type':'application/json'};
+          async function q(sql){const r=await fetch(root+'/query',{method:'POST',headers,body:JSON.stringify({sql}),redirect:'error',signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('D1 HTTP '+r.status);const b=await r.json();if(!b.success)throw Error('D1 query failed');return b.result[0].results;}
+          const r=await fetch(root,{headers,redirect:'error',signal:AbortSignal.timeout(15000)});
+          if(!r.ok||(await r.json()).result?.name!=='maisbarato-ia-db')throw Error('Banco divergente');
+          const brands=await q("SELECT name,organization_id,channel_id,sample_unit FROM lomadee_brands WHERE channel_matched=1 AND sample_unit IS NOT NULL ORDER BY name");
+          const groups=await q("SELECT * FROM communities WHERE status='active' AND invite_verified=1 AND admins_confirmed=1");
+          const reserved=new Set();
+          const result=await huntCatalog({key:e.LOMADEE_API_KEY,brands,groups,limit:6,reserve:async(provider,url,price)=>{const k=provider+url+price;if(reserved.has(k))return false;reserved.add(k);return true;}});
+          console.log('GARIMPO '+JSON.stringify(result.stats));
+          if(result.ads.length){const a=result.ads[0];const response=await fetch(a.link,{redirect:'manual',signal:AbortSignal.timeout(15000)});await response.body?.cancel();const target=response.headers.get('location');let same=false;try{const u=new URL(target),expected=new URL(a.url);same=u.protocol==='https:'&&u.hostname===expected.hostname&&u.pathname.replace(/\/$/,'')===expected.pathname.replace(/\/$/,'');}catch{}console.log('DEEP_TEST '+JSON.stringify({http:response.status,sameProduct:same}));if(response.status!==302||!same)throw Error('Deep link não confirmou o destino');}
+          for(const x of result.ads)console.log('ANUNCIO_PRONTO '+JSON.stringify({title:x.title,price:x.price,reference:x.reference,merchant:x.merchant,link:x.link,groups:x.groups,draft:x.draft,expiry:x.expiry,source:x.url}));
+          for(const x of (result.campaignAds||[]))console.log('CAMPANHA_PRONTA '+JSON.stringify({title:x.title,merchant:x.merchant,link:x.link,groups:x.groups,draft:x.draft,expiry:x.expiry,source:x.url}));
+          if(!result.ads.length)throw Error('Nenhum anúncio individual válido; campanhas gerais são contabilizadas separadamente');
+          JS

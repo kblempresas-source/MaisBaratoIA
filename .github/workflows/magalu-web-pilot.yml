@@ -1,0 +1,28 @@
+name: Magalu pesquisa web - lote real
+on:
+  push:
+    branches: [feat/bloco-a-fundacao]
+    paths: [.github/workflows/magalu-web-pilot.yml]
+permissions:
+  contents: read
+jobs:
+  proof:
+    if: ${{ false }} # Piloto 50137218944 concluído; não repetir geração.
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Validar ofertas encontradas pelo agente de pesquisa
+        run: |
+          node --input-type=module <<'JS'
+          const root='https://ia.magalu.com.br',store='in_1589922';
+          const rows=[{code:'bkj11j788c',seller:'techshop',price:82999,reference:124990},{code:'kf8jg001ge',seller:'carrosomshop',price:235180,reference:389990},{code:'accacdf3c9',seller:'techshop',price:99998,reference:169990}];
+          async function call(path,body){const r=await fetch(root+path,{method:body?'POST':'GET',redirect:'error',signal:AbortSignal.timeout(15000),headers:{accept:'application/json',...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});if(!r.ok)throw Error('HTTP '+r.status);return r.json();}
+          const account=await call('/api/v1/links/resolve-store?store_name='+store);
+          if(account.status!=='success'||!['in_1589922','magazinein_1589922'].includes(account.store_name)||!account.promoter_id)throw Error('Loja divergente');
+          const body=await call('/api/v1/links/bulk',{store_name:account.store_name,navigation_ids:rows.map(x=>x.code),utm_campaign:'maisbarato_web_piloto_20261217',utm_source:'whatsapp'});
+          if(String(body.promoter_id)!==String(account.promoter_id)||body.store_name!==account.store_name||!Array.isArray(body.links))throw Error('Resposta divergente');
+          for(const row of rows){const matches=body.links.filter(x=>String(x.navigation_id)===row.code);if(matches.length!==1)continue;const x=matches[0];let link=null;
+          try{const u=new URL(x.affiliate_url),d=new URL(x.canonical_product_url);if(u.protocol==='https:'&&u.hostname==='magazineluiza.onelink.me'&&!u.username&&!u.password&&!u.port&&!u.search&&!u.hash&&/^\/589508454\/[a-zA-Z0-9]{6,40}$/.test(u.pathname)&&d.protocol==='https:'&&d.hostname==='www.magazineluiza.com.br'&&d.pathname.split('/').includes(row.code))link=u.href;}catch{}
+          const p=Math.round(x.current_price*100),ref=Math.round(x.original_price*100),ok=!!link&&x.status==='success'&&String(x.promoter_id)===String(account.promoter_id)&&x.seller_id===row.seller&&p===row.price&&ref===row.reference&&ref-p>=1000&&(ref-p)/ref>=0.20;
+          console.log('WEB_OFFER '+JSON.stringify({code:row.code,title:x.title,price:p,reference:ref,sellerMatched:x.seller_id===row.seller,priceMatched:p===row.price,referenceMatched:ref===row.reference,eligible:ok,link:ok?link:null}));}
+          JS

@@ -1,0 +1,16 @@
+.wrangler/
+.dev.vars
+.dev.vars.*
+.env
+.env.*
+!.env.example
+node_modules/
+coverage/
+dist/
+*.sqlite*
+*.log
+wrangler.production.jsonc
+wrangler.homolog.jsonc
+
+.wrangler-smoke.json
+agent/__pycache__/

@@ -1,0 +1,53 @@
+name: Conferir vitrine pública Magalu
+on:
+  push:
+    branches: ['feat/bloco-a-fundacao']
+    paths: ['.github/workflows/magalu-store-check.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Conferir URL pública fornecida pelo titular, sem autenticação
+        run: |
+          node --input-type=module <<'JS'
+          import {magaluStore} from './src/magalu.js';
+          try {
+            const r=await fetch(magaluStore,{redirect:'manual',signal:AbortSignal.timeout(15000)});
+            const location=r.headers.get('location');
+            let sameStore=false;
+            if(location){const u=new URL(location,magaluStore);sameStore=u.origin===new URL(magaluStore).origin&&u.pathname.startsWith(new URL(magaluStore).pathname);}
+            let html='';
+            if(r.ok&&r.headers.get('content-type')?.includes('text/html')){
+              const reader=r.body.getReader();let n=0;const decoder=new TextDecoder();
+              try{while(true){const {value,done}=await reader.read();if(done)break;n+=value.length;if(n>2000000){await reader.cancel();break;}html+=decoder.decode(value,{stream:true});}}finally{reader.releaseLock();}
+            }else await r.body?.cancel();
+            const slug=new URL(magaluStore).pathname;
+            const refs=[...html.matchAll(/href=["']([^"']+)["']/gi)].map(m=>m[1].replaceAll('&amp;','&'));
+            const products=new Set();
+            for(const ref of refs){try{const u=new URL(ref,magaluStore);if(u.origin===new URL(magaluStore).origin&&u.pathname.startsWith(slug)&&/\/p\/[a-z0-9]+(?:\/|$)/i.test(u.pathname)&&!u.username&&!u.password&&!u.port)products.add(u.origin+u.pathname);}catch{}}
+            console.log('VITRINE '+JSON.stringify({http:r.status,redirect:!!location,sameStore,accessConfirmed:r.ok,storeProductLinks:products.size,explicitChallenge:/<title>[^<]*(?:access denied|just a moment|attention required|captcha)/i.test(html),storePathPresent:html.includes(slug)}));
+          } catch(e){console.log('VITRINE '+JSON.stringify({accessConfirmed:false,error:e.name}));}
+          JS
+      - name: Conferir destino público do link fornecido uma única vez
+        if: github.run_attempt == 1
+        run: |
+          node --input-type=module <<'JS'
+          import {magaluCode} from './src/magalu.js';
+          const original='https://magazineluiza.onelink.me/589508454/owh1l87q';
+          try {
+            const r=await fetch(original,{redirect:'manual',signal:AbortSignal.timeout(15000)});
+            const location=r.headers.get('location');
+            const u=location?new URL(location,original):null;
+            const official=u&&['www.magazineluiza.com.br','www.magazinevoce.com.br','magazineluiza.com.br'].includes(u.hostname)&&u.protocol==='https:'&&!u.username&&!u.password&&!u.port;
+            await r.body?.cancel();
+            console.log('ONELINK '+JSON.stringify({http:r.status,redirect:!!u,officialWebDestination:!!official,productCode:official?magaluCode(u.href):null,publicProduct:official&&magaluCode(u.href)?u.origin+u.pathname:null}));
+          } catch(e){console.log('ONELINK '+JSON.stringify({confirmed:false,error:e.name}));}
+          JS
