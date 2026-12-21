@@ -1,1 +1,32 @@
-{"items":[]}
+{
+  "items": [
+    {
+      "code": "fe843abc2a",
+      "source_url": "https://www.magazineluiza.com.br/panela-pressao-tramontina-vancouver-4-5-litros-antiaderente/p/fe843abc2a/ud/udpp/?seller_id=cnmshop2",
+      "price_cents": 19350,
+      "reference_cents": 31290,
+      "seller_id": "cnmshop2",
+      "seller_name": "CNM Shop",
+      "purchase_button_seen": true,
+      "page_indexed_today": true,
+      "coupon_required": false,
+      "condition": "new",
+      "payment_terms": "Pix",
+      "checked_at": "2026-12-21T14:02:21Z"
+    },
+    {
+      "code": "236926900",
+      "source_url": "https://www.magazineluiza.com.br/trator-a-pedal-infantil-country-bandeirante/p/236926900/br/trtb/?seller_id=magazineluiza",
+      "price_cents": 92119,
+      "reference_cents": 139990,
+      "seller_id": "magazineluiza",
+      "seller_name": "Magalu",
+      "purchase_button_seen": true,
+      "page_indexed_today": true,
+      "coupon_required": false,
+      "condition": "new",
+      "payment_terms": "Pix",
+      "checked_at": "2026-12-21T14:02:21Z"
+    }
+  ]
+}
