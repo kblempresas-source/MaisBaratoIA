@@ -23,6 +23,7 @@ jobs:
       - name: Desligar envio (TELEGRAM_ENABLED=false no Worker)
         run: printf 'false' | npx --yes wrangler@4.173.1 secret put TELEGRAM_ENABLED --name maisbarato-ia
       - name: Conferir que a chave existe
-        run: npx --yes wrangler@4.173.1 secret list --name maisbarato-ia | grep -o '"name": *"[A-Z_]*"'
+        run: |
+          npx --yes wrangler@4.173.1 secret list --name maisbarato-ia --format json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).map(x=>x.name).join(" ")))'
       - name: Ler repeticoes de envio (somente leitura)
         run: node scripts/telegram-repeat-check.mjs
