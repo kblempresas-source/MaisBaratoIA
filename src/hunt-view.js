@@ -1,0 +1,6 @@
+import {page} from './views.js';
+import {escapeHtml as e} from './domain.js';
+export function huntPage(rows){
+ const cards=rows.map(x=>'<div class="card"><h3>'+e(x.query)+'</h3><p>'+e(x.provider)+' · '+e(x.interval_minutes)+' min · '+e(x.last_status)+' · '+e(x.next_due)+'</p><form method="post" action="/admin/hunt"><input type="hidden" name="action" value="toggle"><input type="hidden" name="id" value="'+e(x.id)+'"><input type="hidden" name="version" value="'+e(x.version)+'"><label><input type="checkbox" name="enabled" '+(x.enabled?'checked':'')+'> Ativar busca</label><button>Salvar</button></form></div>').join('');
+ return page('Garimpo — MaisBarato IA','<p><a href="/admin">← Painel</a> · <a href="/admin/integrations">Integrações</a></p><h1>Garimpo programado</h1><p class="notice">Somente Lomadee tem conector de coleta implementado. Não há cron ativo por padrão. Uma consulta elegível por ciclo, respeitando janela e permissões.</p><div class="card"><form method="post" action="/admin/hunt"><input type="hidden" name="action" value="create"><input type="hidden" name="provider" value="lomadee"><label>Busca<input name="query" maxlength="100" required></label><label>Intervalo (minutos)<input name="interval_minutes" type="number" min="15" max="1440" value="60" required></label><button>Criar busca desativada</button></form></div>'+cards,{admin:true});
+}

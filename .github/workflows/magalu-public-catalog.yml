@@ -1,0 +1,29 @@
+name: Conferir página pública de ofertas Magalu
+on:
+  push:
+    branches: ['feat/bloco-a-fundacao']
+    paths: ['.github/workflows/magalu-public-catalog.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Uma consulta pública sem cookies ou contorno de bloqueios
+        run: |
+          node --input-type=module <<'JS'
+          const root='https://www.magazineluiza.com.br';
+          const opts={redirect:'error',signal:AbortSignal.timeout(15000),headers:{'user-agent':'MaisBaratoIA/1.0 (affiliate offer verification)','accept':'text/html'}};
+          const r=await fetch(root+'/robots.txt',opts);
+          if(!r.ok)throw Error('Robots indisponível');
+          const robots=await r.text();const group=robots.split(/User-agent:/i).find(x=>/^\s*\*\s*(?:\r?\n)/.test(x));
+          if(!group||group.split(/\r?\n/).some(x=>/^Disallow:\s*\/(?:\s*$|busca)/i.test(x)))throw Error('Caminho não autorizado para robô');
+          const page=await fetch(root+'/busca/ofertas/',opts);
+          if(!page.ok){console.log('MAGALU_PUBLIC '+JSON.stringify({http:page.status}));await page.body?.cancel();process.exit(0);}
+          const h=await page.text();
+          if(h.length>5000000)throw Error('Resposta excedeu limite');
+          const links=[...h.matchAll(/href="([^"]*\/p\/[a-z0-9]+\/[^"]+)"/gi)].map(x=>x[1]);
+          const uniq=new Set(links.map(x=>x.match(/\/p\/([a-z0-9]+)/i)?.[1]).filter(Boolean));
+          console.log('MAGALU_PUBLIC '+JSON.stringify({http:page.status,productLinks:uniq.size,offLabels:(h.match(/% OFF/gi)||[]).length,hasJsonLd:/application\/ld\+json/i.test(h),hasProductCards:/data-testid="product-card"/i.test(h)}));
+          JS

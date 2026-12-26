@@ -1,0 +1,22 @@
+name: Revalidar produção sem deploy
+on:
+  push:
+    branches: ['feat/bloco-a-fundacao']
+    paths: ['.github/workflows/verify-production.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Smoke remoto somente leitura e sessão de teste
+        env:
+          MB_DEPLOY_ORIGIN: https://maisbarato-ia.kbl-empresas.workers.dev
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+        run: node scripts/deploy-smoke.mjs
