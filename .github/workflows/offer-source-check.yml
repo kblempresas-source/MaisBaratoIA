@@ -1,0 +1,43 @@
+name: Verificar fonte de ofertas Lomadee
+on:
+  push:
+    branches: ['feat/bloco-a-fundacao']
+    paths: ['.github/workflows/offer-source-check.yml']
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    env:
+      LOMADEE_API_KEY: ${{ secrets.LOMADEE_API_KEY }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      MB_D1_ID: ${{ secrets.MB_D1_ID }}
+    steps:
+      - name: Conferir formato da planilha promocional e registros de links existentes
+        run: |
+          node --input-type=module <<'JS'
+          const e=process.env,root='https://api.cloudflare.com/client/v4/accounts/'+e.CLOUDFLARE_ACCOUNT_ID+'/d1/database/'+e.MB_D1_ID;
+          const cf={authorization:'Bearer '+e.CLOUDFLARE_API_TOKEN,'content-type':'application/json'};
+          async function call(url,opts){const r=await fetch(url,{...opts,redirect:'error',signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error('HTTP '+r.status);return r.json();}
+          if((await call(root,{headers:cf})).result?.name!=='maisbarato-ia-db')throw Error('Banco divergente');
+          const q=await call(root+'/query',{method:'POST',headers:cf,body:JSON.stringify({sql:"SELECT name,organization_id,channel_id FROM lomadee_brands WHERE channel_matched=1 AND name IN ('Brinox','Candide')"})});
+          const rows=q.result?.[0]?.results;if(rows?.length!==2)throw Error('Marca divergente');
+          const h={'x-api-key':e.LOMADEE_API_KEY,accept:'application/json'},api='https://api.lomadee.com.br';
+          for(const b of rows){
+            const u=new URL(api+'/affiliate/campaigns');for(const [k,v] of Object.entries({organizationId:b.organization_id,status:'onTime',types:'Offer',limit:'10'}))u.searchParams.set(k,v);
+            const list=await call(u,{headers:h});
+            for(const c of list.data||[]){
+              if(c.organizationId!==b.organization_id||c.status!=='onTime'||c.type!=='Offer'||Date.parse(c.period?.endAt)<=Date.now())continue;
+              const full=(await call(api+'/affiliate/campaigns/'+encodeURIComponent(c.id),{headers:h})).data;
+              let host=null,extension=null,query=false;try{const u=new URL(full.url);host=u.hostname;extension=u.pathname.match(/\.(xlsx|csv|xls|tsv|pdf)$/i)?.[1]||null;query=!!u.search;}catch{}
+              if(full.offerType==='Spreadsheet'&&host==='cdn.lomadee.com.br'&&extension==='csv'&&!query){const r=await fetch(full.url,{redirect:'error',signal:AbortSignal.timeout(12000)});if(r.ok){const csv=await r.text();const lines=csv.split(/\r?\n/);console.log('CSV_SCHEMA '+JSON.stringify({rows:lines.length,header:lines[0].slice(0,500),length:csv.length}));for(const row of lines.slice(1,8)){const cells=row.split(';');let host=null,ext=null;try{const u=new URL(cells[1]?.replace(/^"|"$/g,''));host=u.hostname;ext=u.pathname; }catch{} console.log('CSV_ROW '+JSON.stringify({title:cells[0]?.slice(0,130),host,path:host&&['brinox.com.br','www.brinox.com.br'].includes(host)?ext:null,reference:cells[2]?.slice(0,30),price:cells[3]?.slice(0,30),columns:cells.length}));}}}
+              if(full.offerType==='Url'){const m=(full.channels||[]).filter(x=>(x.availableChannel?.id===b.channel_id||x.id===b.channel_id)&&x.shortUrls?.length===1&&!x.message);if(m.length===1){const u=new URL(m[0].shortUrls[0]);if(u.protocol==='https:'&&u.hostname==='lmdee.link'&&!u.username&&!u.password&&!u.port)console.log('CAMPAIGN_PUBLIC '+JSON.stringify({brand:b.name,name:full.name,destination:full.url,link:u.href,expires:full.period?.endAt??c.period?.endAt}));}}
+              console.log('CAMPAIGN '+JSON.stringify({brand:b.name,type:full.offerType,host,extension,query,fields:Object.keys(full),mediaFields:Object.keys(full.mediaKit||{}),channels:(full.channels||[]).filter(x=>x.availableChannel?.id===b.channel_id||x.id===b.channel_id).map(x=>({linkCount:x.shortUrls?.length||0,hasMessage:!!x.message}))}));
+            }
+          }
+          const links=await call(api+'/affiliate/shortener/urls?limit=30&page=1',{headers:h});
+          const candide=rows.find(r=>r.name==='Candide');
+          console.log('RECOVERY '+JSON.stringify({records:links.data?.length,matching:(links.data||[]).filter(x=>x.organizationId===candide.organization_id&&x.active===true&&x.originalUrl==='https://www.candide.com.br/especial/natal').length}));
+          JS

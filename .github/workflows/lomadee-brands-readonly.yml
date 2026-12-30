@@ -1,0 +1,22 @@
+name: Diagnóstico de marcas Lomadee
+on:
+  push:
+    branches: ['feat/bloco-a-fundacao']
+    paths: ['.github/workflows/lomadee-brands-readonly.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    if: github.ref == 'refs/heads/feat/bloco-a-fundacao'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Conferir identidade e dois identificadores de canal por marca
+        env:
+          LOMADEE_API_KEY: ${{ secrets.LOMADEE_API_KEY }}
+        run: node scripts/lomadee-brands-readonly.mjs

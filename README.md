@@ -1,14 +1,19 @@
 # MaisBarato IA
 
-**A IA pesquisa. Você economiza.** Uma solução TOORU de inteligência de compras monetizada por afiliados.
+## Comece aqui — transferência para outra IA (17/12/2026)
+**[Documento canônico de transferência integral](docs/TRANSFERENCIA-IA.md)**. Produção 0.43.1 com hotfixes confirmada pelo [deploy 50143431550](https://github.com/kblempresas-source/MaisBaratoIA/actions/runs/50143431550). Último teste operacional às 15h52 ainda zero anúncios, anterior ao último hotfix. Não considerar Lomadee/Magalu concluídos. Branch operacional feat/bloco-a-fundacao; main desatualizada. Próximo passo: comprovar anúncios reais dos dois fornecedores no painel /admin/daily-desk. Checkpoints abaixo são históricos.
 
-## Documentação oficial
-- [Especificação mestre](docs/ESPECIFICACAO-MESTRE.md)
-- [Prompt mestre orquestrador](PROMPT-MESTRE.md)
-- [Instruções de desenvolvimento](AGENTS.md)
-- [Arquitetura híbrida e operação v1.2](docs/ARQUITETURA-HIBRIDA-E-OPERACAO.md)
-- [Estado atual](docs/ESTADO-ATUAL.md)
 
-Desenvolvimento conduzido exclusivamente pelo ChatGPT; GitHub é a fonte de verdade. Runtime independente do chat: Cloudflare Workers, D1 e Cron, priorizando custo incremental zero. A landing permanece disponível; atividades comerciais automatizadas somente dentro de janelas configuráveis. Distribuição exclusivamente em comunidades próprias WhatsApp; Desktop Agent Windows com operação remota, fila e simulador. Envio desassistido é meta condicionada a capacidade e autorização verificadas; modo assistido opcional. Dois administradores por grupo para continuidade.
+## Checkpoint operacional vigente — 0.43.1 (17/12/2026)
+A versão 0.43.1 foi publicada pelo [deploy 50140564737](https://github.com/kblempresas-source/MaisBaratoIA/actions/runs/50140564737), com 96 testes e smoke aprovados. Branch operacional `feat/bloco-a-fundacao`; `main` não representa o runtime atual. O [estado atual](docs/ESTADO-ATUAL.md) prevalece sobre entradas históricas abaixo. A prioridade é comprovar anúncios reais de Magalu e Lomadee no [painel de preparação](https://maisbarato-ia.kbl-empresas.workers.dev/admin/daily-desk), sem envio WhatsApp nem novos fornecedores. A consulta D1 às 15h44 MS ainda antecedia a primeira execução após o deploy; regularidade e persistência não comprovadas.
 
-Status: documentação inicial; infraestrutura e integrações ainda não implantadas. Não armazenar secrets nem dados privados no Git. Repositório público: evitar informações operacionais sensíveis.
+
+## Produção 0.23.0 — 17/12/2026
+Deploy [50078952233](https://github.com/kblempresas-source/MaisBaratoIA/actions/runs/50078952233) aprovado às 10:43 MS, commit 3e51b65b0bc3f74d9f223dd4b8a2ee81f83d639d, Worker versão 05f7ae54-1a53-4aba-897a-630c6f055d87; 59/59 testes Node, smoke remoto e [CI 50078952220](https://github.com/kblempresas-source/MaisBaratoIA/actions/runs/50078952220) aprovados. Sem novo banco, credencial ou alteração de convites. Preço sem frete, GTIN, comparação, filtro físico, lista explícita de organizações, deduplicação simulada e aviso publicitário curto publicados. Não houve ativação comercial. Diagnóstico [50079172022](https://github.com/kblempresas-source/MaisBaratoIA/actions/runs/50079172022): 12/12 marcas candidatas com link disponível e canal confirmado; 60 produtos em amostras agrupadas, todos rejeitados pelo normalizador conservador; não implica ausência de catálogo nas oito marcas sem amostra, pois paginação agrupada favorece algumas. Diagnóstico individual 50079380370 em execução para determinar formato real; nenhum dado de produto persistido ou link gerado. Manter coleta/IA/transporte desativados. Docs de catálogo https://docs.lomadee.com.br/api-reference/affiliate/products/all documentam comparação, filtro organizationIds, paginação e 10 req/min; permissões/retencão e condições comerciais ainda devem ser verificadas. Próximo: compatibilidade do normalizador e amostra individual, configuração autorizada por organização, radar global, ciclo real. Esta entrada prevalece sobre checkpoints de versões anteriores.
+
+**A IA pesquisa. Você economiza.** Inteligência de compras TOORU.
+## Retomada
+Leia primeiro [CONTEXTO-RETOMADA.md](docs/CONTEXTO-RETOMADA.md). [Site](https://maisbarato-ia.kbl-empresas.workers.dev) · [Painel](https://maisbarato-ia.kbl-empresas.workers.dev/admin) · [PR #1](https://github.com/kblempresas-source/MaisBaratoIA/pull/1). Branch feat/bloco-a-fundacao.
+Produção 0.22.0 confirmada em 17/12/2026 às 08:55 MS: SHA ca4d5239f89cf402dbb81852bbbb7bd99e908f9a, Cloudflare versão 475072e4-3979-416f-9256-a7de7e455ca1, [deploy 50057802932](https://github.com/kblempresas-source/MaisBaratoIA/actions/runs/50057802932) sucesso, 54/54 Node e smoke remoto aprovados. [CI 50057802753](https://github.com/kblempresas-source/MaisBaratoIA/actions/runs/50057802753) integralmente aprovado, inclusive Chromium e Windows. A falha de medição mobile da 0.21.0 foi resolvida no teste com reduced-motion antes da asserção.
+## Desenvolvimento
+Node 22.13+, Python 3.11+, Wrangler 4.173.1. npm run check; npm test; python -m unittest discover -s agent; npm run test:runtime. npm run db:local; npm run dev. Demo offline: python agent/agent_gui.py --demo. Worker/D1 já criados; login admin/senha sem Access obrigatório. Não recriar ambiente. Documentos e próximos passos indexados no contexto de retomada.

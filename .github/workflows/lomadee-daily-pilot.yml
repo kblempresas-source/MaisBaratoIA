@@ -1,0 +1,53 @@
+name: Seleção reduzida Lomadee
+on:
+  push:
+    branches: ['feat/bloco-a-fundacao']
+    paths: ['.github/workflows/lomadee-daily-pilot.yml']
+permissions:
+  contents: read
+jobs:
+  candidates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      LOMADEE_API_KEY: ${{ secrets.LOMADEE_API_KEY }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      MB_D1_ID: ${{ secrets.MB_D1_ID }}
+    steps:
+      - name: Conferir produtos promocionais já identificados nas lojas oficiais
+        run: |
+          node --input-type=module <<'JS'
+          const e=process.env,root='https://api.cloudflare.com/client/v4/accounts/'+e.CLOUDFLARE_ACCOUNT_ID+'/d1/database/'+e.MB_D1_ID;
+          const cf={authorization:'Bearer '+e.CLOUDFLARE_API_TOKEN,'content-type':'application/json'};
+          async function get(url,opts){const r=await fetch(url,{...opts,redirect:'error',signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('HTTP '+r.status);return r.json();}
+          if(!e.LOMADEE_API_KEY||!e.CLOUDFLARE_API_TOKEN||!e.MB_D1_ID)throw Error('Configuração ausente');
+          if((await get(root,{headers:cf})).result?.name!=='maisbarato-ia-db')throw Error('Banco divergente');
+          const q=await get(root+'/query',{method:'POST',headers:cf,body:JSON.stringify({sql:"SELECT name,organization_id FROM lomadee_brands WHERE channel_matched=1 AND sample_unit='brl' AND name IN ('Brinox','Candide')"})});
+          const rows=q.result?.[0]?.results;if(rows?.length!==2)throw Error('Escopo não confirmado');
+          const tasks=[
+            {brand:'Brinox',search:'Forma de Pão',words:['forma de pao','bakeware','vanilla'],max:45.25,ref:67.99},
+            {brand:'Brinox',search:'Panela de Pressão Indução',words:['pressao','4,2','vanilla'],max:242.09,ref:479.99},
+            {brand:'Candide',search:'Salto em Chamas',words:['homem-aranha','salto em chamas'],max:49.99,ref:59.99}
+          ];
+          const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+          for(const task of tasks){
+            const org=rows.find(r=>r.name===task.brand)?.organization_id;if(!org)continue;
+            const u=new URL('https://api.lomadee.com.br/affiliate/products');
+            for(const [k,v] of Object.entries({organizationIds:org,search:task.search,limit:'50',isAvailable:'true'}))u.searchParams.set(k,v);
+            let b;try{b=await get(u,{headers:{'x-api-key':e.LOMADEE_API_KEY,accept:'application/json'}});}catch(err){console.log('BUSCA '+JSON.stringify({brand:task.brand,search:task.search,error:err.message}));continue;}
+            const found=[];
+            for(const p of b.data||[]){
+              if(p.organizationId!==org||p.available!==true||!task.words.every(w=>norm(p.name).includes(w)))continue;
+              let dest;try{dest=new URL(p.url);}catch{continue;}
+              const hosts=task.brand==='Brinox'?['www.brinox.com.br','brinox.com.br']:['www.candide.com.br','candide.com.br'];
+              if(dest.protocol!=='https:'||dest.username||dest.password||dest.port||!hosts.includes(dest.hostname)||dest.pathname==='/')continue;
+              for(const o of p.options||[]){const v=o.pricing?.length===1?o.pricing[0]:null;
+                if(o.available!==true||!v||typeof v.price!=='number'||v.price<=0||v.price>task.max||v.listPrice!==task.ref)continue;
+                found.push({brand:task.brand,title:p.name,price:v.price,reference:v.listPrice,publicUrl:dest.origin+dest.pathname});
+              }
+            }
+            console.log('SELECAO '+JSON.stringify({brand:task.brand,search:task.search,received:b.data?.length??0,matched:found.length,candidates:found.slice(0,2)}));
+            await new Promise(r=>setTimeout(r,6500));
+          }
+          JS
