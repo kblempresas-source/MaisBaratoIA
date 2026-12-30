@@ -1,5 +1,7 @@
 # AliExpress como fornecedor de anúncios (0.46.0)
 
+> **Em pausa (18/12/2026, 16h30):** o titular parou o cadastro porque o perfil de desenvolvedor no Open Platform não ficou como Affiliates (ver Ativação). O código continua publicado e desligado, porque não há secrets. Para retomar, siga a Ativação com uma conta nova.
+
 Decisão do titular (18/12/2026): enquanto a Shopee não libera API, o AliExpress entra como fornecedor automático de anúncios.
 
 ## Regra obrigatória: só produtos do Brasil
@@ -19,6 +21,7 @@ Decisão do titular (18/12/2026): no AliExpress publicamos **somente produtos en
 ## Ativação
 1. Criar conta no AliExpress Portals (portals.aliexpress.com) e obter aprovação.
 2. Em Portals: Ferramentas > API, solicitar acesso; no Open Platform (openservice.aliexpress.com) criar o app do tipo Affiliates e copiar App Key e App Secret.
+   - **Atenção (FAQ oficial do Open Platform, conferido 18/12/2026):** o tipo de colaborador do perfil de desenvolvedor não pode ser trocado depois de aprovado, e só o tipo "Affiliates" usa a Affiliate API. A 1ª conta do titular ficou como Dropshipping (Affiliates API aparece "Unmet"). Solução oficial: novo e-mail e nova conta AliExpress, cadastrar essa conta no Portals, entrar no Open Platform clicando no logo AliExpress com a nova conta e escolher "Dropshipping/Affiliates Developer > **Affiliates Individual**". App Key, App Secret e Tracking ID vêm todos dessa nova conta.
 3. Em Portals, criar um Tracking ID (ex.: `maisbarato`).
 4. Cadastrar no GitHub (Settings > Secrets and variables > Actions): `ALIEXPRESS_APP_KEY`, `ALIEXPRESS_APP_SECRET`, `ALIEXPRESS_TRACKING_ID`.
 5. Rodar o deploy. Sem os três secrets o AliExpress fica desligado; `ALIEXPRESS_ENABLED=false` desliga mesmo com secrets.
